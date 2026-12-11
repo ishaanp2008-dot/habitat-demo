@@ -1,0 +1,17 @@
+{
+ "runs": [
+  {
+   "id": "mock-cold",
+   "title": "First day: memory starts empty (test data)",
+   "kind": "mock",
+   "file": "mock-cold.json"
+  },
+  {
+   "id": "mock-warm",
+   "title": "Second day: memory carried over (test data)",
+   "kind": "mock",
+   "file": "mock-warm.json"
+  }
+ ],
+ "default": "mock-cold"
+}

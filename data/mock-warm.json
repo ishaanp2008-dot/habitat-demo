@@ -1,0 +1,1370 @@
+{
+  "schema": 1,
+  "id": "mock-warm",
+  "title": "Second day: memory carried over (test data)",
+  "provenance": {
+    "kind": "mock",
+    "recordedAt": "2026-12-11T07:31:59Z",
+    "models": {
+      "research": "claude-sonnet-5-5",
+      "helper": "claude-haiku-5-5"
+    },
+    "prices": {
+      "asOf": "2026-12-10",
+      "source": "https://platform.claude.com/docs/en/about-claude/pricing",
+      "searchUsd": 0.01,
+      "perMTok": {
+        "claude-sonnet-5-5": {
+          "in": 2,
+          "out": 10,
+          "cacheRead": 0.1,
+          "cacheWrite": 2.5
+        },
+        "claude-haiku-5-5": {
+          "in": 0.1,
+          "out": 0.5,
+          "cacheRead": 0.01,
+          "cacheWrite": 0.125
+        }
+      }
+    },
+    "apiMessageCount": 0,
+    "engineCommit": "38946f3",
+    "memoryAtStart": "carried over from mock-cold",
+    "gapFill": "web",
+    "note": "The engine had uncommitted changes when this was recorded. Test data: a scripted stand-in answered these questions. Agreement checks cost $0.0004 in total and are counted for neither agent."
+  },
+  "caps": {
+    "withoutUsd": 2,
+    "withUsd": 2
+  },
+  "contexts": [
+    {
+      "id": "cargill",
+      "label": "Cargill"
+    },
+    {
+      "id": "publix",
+      "label": "Publix"
+    },
+    {
+      "id": "bechtel",
+      "label": "Bechtel"
+    },
+    {
+      "id": "in_n_out",
+      "label": "In-N-Out Burger"
+    }
+  ],
+  "questions": [
+    {
+      "n": 1,
+      "text": "How many employees does Cargill have?",
+      "contextId": "cargill"
+    },
+    {
+      "n": 2,
+      "text": "Where is Publix headquartered?",
+      "contextId": "publix"
+    },
+    {
+      "n": 3,
+      "text": "About how many employees does Cargill have worldwide?",
+      "contextId": "cargill"
+    },
+    {
+      "n": 4,
+      "text": "In which city does Publix have its headquarters?",
+      "contextId": "publix"
+    },
+    {
+      "n": 5,
+      "text": "How many employees does Bechtel have?",
+      "contextId": "bechtel"
+    },
+    {
+      "n": 6,
+      "text": "What does Bechtel do?",
+      "contextId": "bechtel"
+    },
+    {
+      "n": 7,
+      "text": "What kind of company is Bechtel?",
+      "contextId": "bechtel"
+    },
+    {
+      "n": 8,
+      "text": "What year was Bechtel founded?",
+      "contextId": "bechtel"
+    },
+    {
+      "n": 9,
+      "text": "What does Cargill sell?",
+      "contextId": "cargill"
+    },
+    {
+      "n": 10,
+      "text": "Is Publix owned by its employees, and how many employees does it have?",
+      "contextId": "publix"
+    },
+    {
+      "n": 11,
+      "text": "How many restaurants does In-N-Out Burger have?",
+      "contextId": "in_n_out"
+    },
+    {
+      "n": 12,
+      "text": "What is on the In-N-Out Burger menu?",
+      "contextId": "in_n_out"
+    }
+  ],
+  "steps": [
+    {
+      "n": 1,
+      "without": {
+        "status": "ok",
+        "startMs": 0,
+        "ms": 15884.2,
+        "costUsd": 0.058948,
+        "searches": 2,
+        "tokens": {
+          "in": 17484,
+          "out": 398
+        },
+        "answer": "Test answer: Cargill has about 160,000 employees in 70 countries.",
+        "sources": [
+          {
+            "title": "Scripted test source: Cargill company overview",
+            "url": "https://example.test/cargill-about",
+            "domain": "example.test"
+          }
+        ],
+        "sourcesBasis": "cited",
+        "phases": [
+          {
+            "label": "Researched on the web",
+            "ms": 15884.2
+          }
+        ]
+      },
+      "with": {
+        "status": "ok",
+        "startMs": 0,
+        "ms": 5.9,
+        "costUsd": 0,
+        "searches": 0,
+        "tokens": {
+          "in": 0,
+          "out": 0
+        },
+        "answer": "Test answer: Cargill has about 160,000 employees in 70 countries.",
+        "sources": [
+          {
+            "title": "Scripted test source: Cargill company overview",
+            "url": "https://example.test/cargill-about",
+            "domain": "example.test"
+          }
+        ],
+        "sourcesBasis": "memory",
+        "outcome": "on_file",
+        "tier": "exact",
+        "used": [
+          "f179697431894024"
+        ],
+        "filed": [],
+        "refused": [],
+        "gap": null,
+        "why": "Asked before in exactly these words; the stored answer was reused with no model call.",
+        "phases": [
+          {
+            "label": "Looked in memory",
+            "ms": 0.2
+          },
+          {
+            "label": "Found the same question on file",
+            "ms": 0.5
+          }
+        ]
+      },
+      "check": {
+        "agrees": true,
+        "by": "claude-haiku-5-5",
+        "note": "Both answers give the same figure.",
+        "costUsd": 0.000043
+      }
+    },
+    {
+      "n": 2,
+      "without": {
+        "status": "ok",
+        "startMs": 15884.4,
+        "ms": 11776.4,
+        "costUsd": 0.037452,
+        "searches": 1,
+        "tokens": {
+          "in": 12176,
+          "out": 310
+        },
+        "answer": "Test answer: Publix Super Markets is headquartered in Lakeland, Florida.",
+        "sources": [
+          {
+            "title": "Scripted test source: Publix corporate information",
+            "url": "https://example.test/publix-corporate",
+            "domain": "example.test"
+          }
+        ],
+        "sourcesBasis": "cited",
+        "phases": [
+          {
+            "label": "Researched on the web",
+            "ms": 11776.4
+          }
+        ]
+      },
+      "with": {
+        "status": "ok",
+        "startMs": 6.1,
+        "ms": 0.9,
+        "costUsd": 0,
+        "searches": 0,
+        "tokens": {
+          "in": 0,
+          "out": 0
+        },
+        "answer": "Test answer: Publix Super Markets is headquartered in Lakeland, Florida.",
+        "sources": [
+          {
+            "title": "Scripted test source: Publix corporate information",
+            "url": "https://example.test/publix-corporate",
+            "domain": "example.test"
+          }
+        ],
+        "sourcesBasis": "memory",
+        "outcome": "on_file",
+        "tier": "exact",
+        "used": [
+          "f179697431894773"
+        ],
+        "filed": [],
+        "refused": [],
+        "gap": null,
+        "why": "Asked before in exactly these words; the stored answer was reused with no model call.",
+        "phases": [
+          {
+            "label": "Looked in memory",
+            "ms": 0.3
+          },
+          {
+            "label": "Found the same question on file",
+            "ms": 0.4
+          }
+        ]
+      },
+      "check": {
+        "agrees": true,
+        "by": "claude-haiku-5-5",
+        "note": "Both answers give the same figure.",
+        "costUsd": 0.000044
+      }
+    },
+    {
+      "n": 3,
+      "without": {
+        "status": "ok",
+        "startMs": 27660.9,
+        "ms": 18142,
+        "costUsd": 0.063042,
+        "searches": 2,
+        "tokens": {
+          "in": 19341,
+          "out": 436
+        },
+        "answer": "Test answer: Cargill has about 160,000 employees worldwide.",
+        "sources": [
+          {
+            "title": "Scripted test source: Cargill company overview",
+            "url": "https://example.test/cargill-about",
+            "domain": "example.test"
+          }
+        ],
+        "sourcesBasis": "cited",
+        "phases": [
+          {
+            "label": "Researched on the web",
+            "ms": 18142
+          }
+        ]
+      },
+      "with": {
+        "status": "ok",
+        "startMs": 7.1,
+        "ms": 869.9,
+        "costUsd": 0.000041,
+        "searches": 0,
+        "tokens": {
+          "in": 331,
+          "out": 16
+        },
+        "answer": "• Cargill has about 160,000 employees in 70 countries.",
+        "sources": [
+          {
+            "title": "Scripted test source: Cargill company overview",
+            "url": "https://example.test/cargill-about",
+            "domain": "example.test"
+          }
+        ],
+        "sourcesBasis": "memory",
+        "outcome": "on_file",
+        "tier": "gate",
+        "used": [
+          "f179697431894024"
+        ],
+        "filed": [],
+        "refused": [
+          {
+            "factId": "f1796974318955933",
+            "contextId": "publix",
+            "claim": "Publix has about 255,000 employees."
+          },
+          {
+            "factId": "f1796974318956349",
+            "contextId": "publix",
+            "claim": "Publix is employee-owned."
+          }
+        ],
+        "gap": null,
+        "why": "Found 1 fact on file for Cargill; the small model confirmed they answer the question, so nothing was researched.",
+        "phases": [
+          {
+            "label": "Looked in memory",
+            "ms": 0.3
+          },
+          {
+            "label": "Set aside facts from another company",
+            "ms": 0
+          },
+          {
+            "label": "Checked the facts on file",
+            "ms": 869
+          },
+          {
+            "label": "Answered from memory",
+            "ms": 0.4
+          }
+        ]
+      },
+      "check": {
+        "agrees": true,
+        "by": "claude-haiku-5-5",
+        "note": "Both answers give the same figure.",
+        "costUsd": 0.000043
+      }
+    },
+    {
+      "n": 4,
+      "without": {
+        "status": "ok",
+        "startMs": 45803.2,
+        "ms": 14231.6,
+        "costUsd": 0.042792,
+        "searches": 1,
+        "tokens": {
+          "in": 14631,
+          "out": 353
+        },
+        "answer": "Test answer: Publix has its headquarters in Lakeland, Florida.",
+        "sources": [
+          {
+            "title": "Scripted test source: Publix corporate information",
+            "url": "https://example.test/publix-corporate",
+            "domain": "example.test"
+          }
+        ],
+        "sourcesBasis": "cited",
+        "phases": [
+          {
+            "label": "Researched on the web",
+            "ms": 14231.6
+          }
+        ]
+      },
+      "with": {
+        "status": "ok",
+        "startMs": 881.1,
+        "ms": 973.7,
+        "costUsd": 0.000042,
+        "searches": 0,
+        "tokens": {
+          "in": 339,
+          "out": 16
+        },
+        "answer": "• Publix Super Markets is headquartered in Lakeland, Florida.",
+        "sources": [
+          {
+            "title": "Scripted test source: Publix corporate information",
+            "url": "https://example.test/publix-corporate",
+            "domain": "example.test"
+          }
+        ],
+        "sourcesBasis": "memory",
+        "outcome": "on_file",
+        "tier": "gate",
+        "used": [
+          "f179697431894773"
+        ],
+        "filed": [],
+        "refused": [],
+        "gap": null,
+        "why": "Found 1 fact on file for Publix; the small model confirmed they answer the question, so nothing was researched.",
+        "phases": [
+          {
+            "label": "Looked in memory",
+            "ms": 0.4
+          },
+          {
+            "label": "Checked the facts on file",
+            "ms": 972.6
+          },
+          {
+            "label": "Answered from memory",
+            "ms": 0.4
+          }
+        ]
+      },
+      "check": {
+        "agrees": true,
+        "by": "claude-haiku-5-5",
+        "note": "Both answers give the same figure.",
+        "costUsd": 0.000044
+      }
+    },
+    {
+      "n": 5,
+      "without": {
+        "status": "ok",
+        "startMs": 60034.8,
+        "ms": 20996.5,
+        "costUsd": 0.069832,
+        "searches": 2,
+        "tokens": {
+          "in": 22296,
+          "out": 524
+        },
+        "answer": "Test answer: Bechtel has about 55,000 employees.",
+        "sources": [
+          {
+            "title": "Scripted test source: Bechtel facts",
+            "url": "https://example.test/bechtel-facts",
+            "domain": "example.test"
+          }
+        ],
+        "sourcesBasis": "cited",
+        "phases": [
+          {
+            "label": "Researched on the web",
+            "ms": 20996.5
+          }
+        ]
+      },
+      "with": {
+        "status": "ok",
+        "startMs": 1858.9,
+        "ms": 22120.9,
+        "costUsd": 0.071944,
+        "searches": 2,
+        "tokens": {
+          "in": 23160,
+          "out": 643
+        },
+        "answer": "Test answer: Bechtel has about 55,000 employees.",
+        "sources": [
+          {
+            "title": "Scripted test source: Bechtel facts",
+            "url": "https://example.test/bechtel-facts",
+            "domain": "example.test"
+          }
+        ],
+        "sourcesBasis": "cited",
+        "outcome": "not_reused",
+        "tier": "research",
+        "used": [],
+        "filed": [
+          "f1796974319044875"
+        ],
+        "refused": [
+          {
+            "factId": "f1796974318955933",
+            "contextId": "publix",
+            "claim": "Publix has about 255,000 employees."
+          },
+          {
+            "factId": "f179697431894024",
+            "contextId": "cargill",
+            "claim": "Cargill has about 160,000 employees in 70 countries."
+          },
+          {
+            "factId": "f1796974318956349",
+            "contextId": "publix",
+            "claim": "Publix is employee-owned."
+          }
+        ],
+        "gap": null,
+        "why": "A fact on file looked similar, but it is about Publix and Cargill, not Bechtel, so it was set aside and this was researched fresh.",
+        "phases": [
+          {
+            "label": "Looked in memory",
+            "ms": 0.3
+          },
+          {
+            "label": "Set aside facts from another company",
+            "ms": 0
+          },
+          {
+            "label": "Checked the facts on file",
+            "ms": 690.3
+          },
+          {
+            "label": "Researched on the web",
+            "ms": 21429.4
+          },
+          {
+            "label": "Filed what it learned",
+            "ms": 0.4
+          }
+        ]
+      },
+      "check": null
+    },
+    {
+      "n": 6,
+      "without": {
+        "status": "ok",
+        "startMs": 81035.3,
+        "ms": 19773.4,
+        "costUsd": 0.065906,
+        "searches": 2,
+        "tokens": {
+          "in": 20173,
+          "out": 556
+        },
+        "answer": "Test answer: Bechtel is a privately owned engineering, construction and project management company. It builds infrastructure, energy, mining and government projects.",
+        "sources": [
+          {
+            "title": "Scripted test source: About Bechtel",
+            "url": "https://example.test/bechtel-about",
+            "domain": "example.test"
+          }
+        ],
+        "sourcesBasis": "cited",
+        "phases": [
+          {
+            "label": "Researched on the web",
+            "ms": 19773.4
+          }
+        ]
+      },
+      "with": {
+        "status": "ok",
+        "startMs": 23984.2,
+        "ms": 1.1,
+        "costUsd": 0,
+        "searches": 0,
+        "tokens": {
+          "in": 0,
+          "out": 0
+        },
+        "answer": "Test answer: Bechtel is a privately owned engineering, construction and project management company. It builds infrastructure, energy, mining and government projects.",
+        "sources": [
+          {
+            "title": "Scripted test source: About Bechtel",
+            "url": "https://example.test/bechtel-about",
+            "domain": "example.test"
+          }
+        ],
+        "sourcesBasis": "memory",
+        "outcome": "on_file",
+        "tier": "exact",
+        "used": [
+          "f1796974318975491",
+          "f1796974318976889"
+        ],
+        "filed": [],
+        "refused": [],
+        "gap": null,
+        "why": "Asked before in exactly these words; the stored answer was reused with no model call.",
+        "phases": [
+          {
+            "label": "Looked in memory",
+            "ms": 0.2
+          },
+          {
+            "label": "Found the same question on file",
+            "ms": 0.6
+          }
+        ]
+      },
+      "check": {
+        "agrees": true,
+        "by": "claude-haiku-5-5",
+        "note": "Both answers give the same figure.",
+        "costUsd": 0.000049
+      }
+    },
+    {
+      "n": 7,
+      "without": {
+        "status": "ok",
+        "startMs": 100808.7,
+        "ms": 12817.1,
+        "costUsd": 0.039654,
+        "searches": 1,
+        "tokens": {
+          "in": 13217,
+          "out": 322
+        },
+        "answer": "Test answer: Bechtel is a privately owned engineering, construction and project management company.",
+        "sources": [
+          {
+            "title": "Scripted test source: About Bechtel",
+            "url": "https://example.test/bechtel-about",
+            "domain": "example.test"
+          }
+        ],
+        "sourcesBasis": "cited",
+        "phases": [
+          {
+            "label": "Researched on the web",
+            "ms": 12817.1
+          }
+        ]
+      },
+      "with": {
+        "status": "ok",
+        "startMs": 23985.5,
+        "ms": 834.4,
+        "costUsd": 0.000045,
+        "searches": 0,
+        "tokens": {
+          "in": 371,
+          "out": 16
+        },
+        "answer": "• Bechtel is a privately owned engineering, construction and project management company.",
+        "sources": [
+          {
+            "title": "Scripted test source: About Bechtel",
+            "url": "https://example.test/bechtel-about",
+            "domain": "example.test"
+          }
+        ],
+        "sourcesBasis": "memory",
+        "outcome": "on_file",
+        "tier": "gate",
+        "used": [
+          "f1796974318975491"
+        ],
+        "filed": [],
+        "refused": [],
+        "gap": null,
+        "why": "Found 1 fact on file for Bechtel; the small model confirmed they answer the question, so nothing was researched.",
+        "phases": [
+          {
+            "label": "Looked in memory",
+            "ms": 0.3
+          },
+          {
+            "label": "Checked the facts on file",
+            "ms": 833.4
+          },
+          {
+            "label": "Answered from memory",
+            "ms": 0.4
+          }
+        ]
+      },
+      "check": {
+        "agrees": true,
+        "by": "claude-haiku-5-5",
+        "note": "Both answers give the same figure.",
+        "costUsd": 0.000045
+      }
+    },
+    {
+      "n": 8,
+      "without": {
+        "status": "ok",
+        "startMs": 113625.8,
+        "ms": 16113.7,
+        "costUsd": 0.047078,
+        "searches": 1,
+        "tokens": {
+          "in": 16609,
+          "out": 386
+        },
+        "answer": "Test answer: Bechtel was founded in 1898.",
+        "sources": [
+          {
+            "title": "Scripted test source: Bechtel history",
+            "url": "https://example.test/bechtel-history",
+            "domain": "example.test"
+          }
+        ],
+        "sourcesBasis": "cited",
+        "phases": [
+          {
+            "label": "Researched on the web",
+            "ms": 16113.7
+          }
+        ]
+      },
+      "with": {
+        "status": "ok",
+        "startMs": 24824.2,
+        "ms": 583.5,
+        "costUsd": 0.000045,
+        "searches": 0,
+        "tokens": {
+          "in": 370,
+          "out": 16
+        },
+        "answer": "• Bechtel was founded in 1898.",
+        "sources": [
+          {
+            "title": "Scripted test source: Bechtel history",
+            "url": "https://example.test/bechtel-history",
+            "domain": "example.test"
+          }
+        ],
+        "sourcesBasis": "memory",
+        "outcome": "on_file",
+        "tier": "gate",
+        "used": [
+          "f1796974318983626"
+        ],
+        "filed": [],
+        "refused": [
+          {
+            "factId": "f1796974318989848",
+            "contextId": "cargill",
+            "claim": "Cargill reported revenue of about $154 billion for fiscal year 2025."
+          }
+        ],
+        "gap": null,
+        "why": "Found 1 fact on file for Bechtel; the small model confirmed they answer the question, so nothing was researched.",
+        "phases": [
+          {
+            "label": "Looked in memory",
+            "ms": 0.3
+          },
+          {
+            "label": "Set aside facts from another company",
+            "ms": 0
+          },
+          {
+            "label": "Checked the facts on file",
+            "ms": 582.5
+          },
+          {
+            "label": "Answered from memory",
+            "ms": 0.4
+          }
+        ]
+      },
+      "check": {
+        "agrees": true,
+        "by": "claude-haiku-5-5",
+        "note": "Both answers give the same figure.",
+        "costUsd": 0.000042
+      }
+    },
+    {
+      "n": 9,
+      "without": {
+        "status": "ok",
+        "startMs": 129739.6,
+        "ms": 21394.2,
+        "costUsd": 0.070168,
+        "searches": 2,
+        "tokens": {
+          "in": 22394,
+          "out": 538
+        },
+        "answer": "Test answer: Cargill sells food ingredients, agricultural commodities and animal nutrition products.",
+        "sources": [
+          {
+            "title": "Scripted test source: Cargill products and services",
+            "url": "https://example.test/cargill-products",
+            "domain": "example.test"
+          }
+        ],
+        "sourcesBasis": "cited",
+        "phases": [
+          {
+            "label": "Researched on the web",
+            "ms": 21394.2
+          }
+        ]
+      },
+      "with": {
+        "status": "ok",
+        "startMs": 25412.4,
+        "ms": 21123.6,
+        "costUsd": 0.068793,
+        "searches": 2,
+        "tokens": {
+          "in": 21705,
+          "out": 613
+        },
+        "answer": "Test answer: Cargill sells food ingredients, agricultural commodities and animal nutrition products.",
+        "sources": [
+          {
+            "title": "Scripted test source: Cargill products and services",
+            "url": "https://example.test/cargill-products",
+            "domain": "example.test"
+          }
+        ],
+        "sourcesBasis": "cited",
+        "outcome": "went_out",
+        "tier": "research",
+        "used": [],
+        "filed": [
+          "f1796974319067910"
+        ],
+        "refused": [],
+        "gap": null,
+        "why": "The facts on file for Cargill did not answer this, so it was researched on the web.",
+        "phases": [
+          {
+            "label": "Looked in memory",
+            "ms": 0.3
+          },
+          {
+            "label": "Checked the facts on file",
+            "ms": 799.3
+          },
+          {
+            "label": "Researched on the web",
+            "ms": 20323.3
+          },
+          {
+            "label": "Filed what it learned",
+            "ms": 0.5
+          }
+        ]
+      },
+      "check": null
+    },
+    {
+      "n": 10,
+      "without": {
+        "status": "ok",
+        "startMs": 151134.1,
+        "ms": 20929.1,
+        "costUsd": 0.069766,
+        "searches": 2,
+        "tokens": {
+          "in": 22328,
+          "out": 511
+        },
+        "answer": "Test answer: Publix is employee-owned and has about 255,000 employees.",
+        "sources": [
+          {
+            "title": "Scripted test source: Publix facts and figures",
+            "url": "https://example.test/publix-facts",
+            "domain": "example.test"
+          }
+        ],
+        "sourcesBasis": "cited",
+        "phases": [
+          {
+            "label": "Researched on the web",
+            "ms": 20929.1
+          }
+        ]
+      },
+      "with": {
+        "status": "ok",
+        "startMs": 46540.8,
+        "ms": 901.7,
+        "costUsd": 0.000044,
+        "searches": 0,
+        "tokens": {
+          "in": 345,
+          "out": 18
+        },
+        "answer": "• Publix is employee-owned.\n• Publix has about 255,000 employees.",
+        "sources": [
+          {
+            "title": "Scripted test source: Publix facts and figures",
+            "url": "https://example.test/publix-facts",
+            "domain": "example.test"
+          }
+        ],
+        "sourcesBasis": "memory",
+        "outcome": "on_file",
+        "tier": "gate",
+        "used": [
+          "f1796974318956349",
+          "f1796974318955933"
+        ],
+        "filed": [],
+        "refused": [
+          {
+            "factId": "f1796974318975491",
+            "contextId": "bechtel",
+            "claim": "Bechtel is a privately owned engineering, construction and project management company."
+          },
+          {
+            "factId": "f179697431894024",
+            "contextId": "cargill",
+            "claim": "Cargill has about 160,000 employees in 70 countries."
+          },
+          {
+            "factId": "f1796974319044875",
+            "contextId": "bechtel",
+            "claim": "Bechtel has about 55,000 employees."
+          }
+        ],
+        "gap": null,
+        "why": "Found 2 facts on file for Publix; the small model confirmed they answer the question, so nothing was researched.",
+        "phases": [
+          {
+            "label": "Looked in memory",
+            "ms": 0.4
+          },
+          {
+            "label": "Set aside facts from another company",
+            "ms": 0
+          },
+          {
+            "label": "Checked the facts on file",
+            "ms": 900.5
+          },
+          {
+            "label": "Answered from memory",
+            "ms": 0.4
+          }
+        ]
+      },
+      "check": {
+        "agrees": true,
+        "by": "claude-haiku-5-5",
+        "note": "Both answers give the same figure.",
+        "costUsd": 0.000045
+      }
+    },
+    {
+      "n": 11,
+      "without": {
+        "status": "ok",
+        "startMs": 172063.2,
+        "ms": 17098.4,
+        "costUsd": 0.059836,
+        "searches": 2,
+        "tokens": {
+          "in": 17798,
+          "out": 424
+        },
+        "answer": "Test answer: In-N-Out Burger operates more than 400 restaurants in the western United States.",
+        "sources": [
+          {
+            "title": "Scripted test source: In-N-Out locations",
+            "url": "https://example.test/in-n-out-locations",
+            "domain": "example.test"
+          }
+        ],
+        "sourcesBasis": "returned",
+        "phases": [
+          {
+            "label": "Researched on the web",
+            "ms": 17098.4
+          }
+        ]
+      },
+      "with": {
+        "status": "ok",
+        "startMs": 47446.6,
+        "ms": 1.1,
+        "costUsd": 0,
+        "searches": 0,
+        "tokens": {
+          "in": 0,
+          "out": 0
+        },
+        "answer": "Test answer: In-N-Out Burger operates more than 400 restaurants in the western United States.",
+        "sources": [
+          {
+            "title": "Scripted test source: In-N-Out locations",
+            "url": "https://example.test/in-n-out-locations",
+            "domain": "example.test"
+          }
+        ],
+        "sourcesBasis": "memory",
+        "outcome": "on_file",
+        "tier": "exact",
+        "used": [
+          "f1796974319010941"
+        ],
+        "filed": [],
+        "refused": [],
+        "gap": null,
+        "why": "Asked before in exactly these words; the stored answer was reused with no model call.",
+        "phases": [
+          {
+            "label": "Looked in memory",
+            "ms": 0.3
+          },
+          {
+            "label": "Found the same question on file",
+            "ms": 0.5
+          }
+        ]
+      },
+      "check": {
+        "agrees": true,
+        "by": "claude-haiku-5-5",
+        "note": "Both answers give the same figure.",
+        "costUsd": 0.000045
+      }
+    },
+    {
+      "n": 12,
+      "without": {
+        "status": "ok",
+        "startMs": 189161.7,
+        "ms": 13031.4,
+        "costUsd": 0.039952,
+        "searches": 1,
+        "tokens": {
+          "in": 13331,
+          "out": 329
+        },
+        "answer": "Test answer: In-N-Out Burger sells hamburgers, french fries and milkshakes from a short menu.",
+        "sources": [
+          {
+            "title": "Scripted test source: In-N-Out menu",
+            "url": "https://example.test/in-n-out-menu",
+            "domain": "example.test"
+          }
+        ],
+        "sourcesBasis": "cited",
+        "phases": [
+          {
+            "label": "Researched on the web",
+            "ms": 13031.4
+          }
+        ]
+      },
+      "with": {
+        "status": "ok",
+        "startMs": 47447.9,
+        "ms": 18575.9,
+        "costUsd": 0.051388,
+        "searches": 1,
+        "tokens": {
+          "in": 18312,
+          "out": 548
+        },
+        "answer": "Test answer: In-N-Out Burger sells hamburgers, french fries and milkshakes from a short menu.",
+        "sources": [
+          {
+            "title": "Scripted test source: In-N-Out menu",
+            "url": "https://example.test/in-n-out-menu",
+            "domain": "example.test"
+          }
+        ],
+        "sourcesBasis": "cited",
+        "outcome": "went_out",
+        "tier": "research",
+        "used": [],
+        "filed": [
+          "f1796974319082780"
+        ],
+        "refused": [],
+        "gap": null,
+        "why": "The facts on file for In-N-Out Burger did not answer this, so it was researched on the web.",
+        "phases": [
+          {
+            "label": "Looked in memory",
+            "ms": 0.5
+          },
+          {
+            "label": "Checked the facts on file",
+            "ms": 886.2
+          },
+          {
+            "label": "Researched on the web",
+            "ms": 17688.4
+          },
+          {
+            "label": "Filed what it learned",
+            "ms": 0.5
+          }
+        ]
+      },
+      "check": null
+    }
+  ],
+  "facts": [
+    {
+      "id": "f179697431894024",
+      "contextId": "cargill",
+      "claim": "Cargill has about 160,000 employees in 70 countries.",
+      "source": {
+        "title": "Scripted test source: Cargill company overview",
+        "url": "https://example.test/cargill-about",
+        "domain": "example.test",
+        "kind": "web",
+        "basis": "cited"
+      },
+      "filedAtStep": 0,
+      "usedAtSteps": [
+        1,
+        3
+      ],
+      "links": []
+    },
+    {
+      "id": "f179697431894773",
+      "contextId": "publix",
+      "claim": "Publix Super Markets is headquartered in Lakeland, Florida.",
+      "source": {
+        "title": "Scripted test source: Publix corporate information",
+        "url": "https://example.test/publix-corporate",
+        "domain": "example.test",
+        "kind": "web",
+        "basis": "cited"
+      },
+      "filedAtStep": 0,
+      "usedAtSteps": [
+        2,
+        4
+      ],
+      "links": [
+        "f1796974318955933"
+      ]
+    },
+    {
+      "id": "f1796974318955933",
+      "contextId": "publix",
+      "claim": "Publix has about 255,000 employees.",
+      "source": {
+        "title": "Scripted test source: Publix facts and figures",
+        "url": "https://example.test/publix-facts",
+        "domain": "example.test",
+        "kind": "web",
+        "basis": "cited"
+      },
+      "filedAtStep": 0,
+      "usedAtSteps": [
+        10
+      ],
+      "links": [
+        "f1796974318956349",
+        "f179697431894773"
+      ]
+    },
+    {
+      "id": "f1796974318956349",
+      "contextId": "publix",
+      "claim": "Publix is employee-owned.",
+      "source": {
+        "title": "Scripted test source: Publix facts and figures",
+        "url": "https://example.test/publix-facts",
+        "domain": "example.test",
+        "kind": "web",
+        "basis": "cited"
+      },
+      "filedAtStep": 0,
+      "usedAtSteps": [
+        10
+      ],
+      "links": [
+        "f1796974318955933"
+      ]
+    },
+    {
+      "id": "f1796974318975491",
+      "contextId": "bechtel",
+      "claim": "Bechtel is a privately owned engineering, construction and project management company.",
+      "source": {
+        "title": "Scripted test source: About Bechtel",
+        "url": "https://example.test/bechtel-about",
+        "domain": "example.test",
+        "kind": "web",
+        "basis": "cited"
+      },
+      "filedAtStep": 0,
+      "usedAtSteps": [
+        6,
+        7
+      ],
+      "links": [
+        "f1796974318976889"
+      ]
+    },
+    {
+      "id": "f1796974318976889",
+      "contextId": "bechtel",
+      "claim": "Bechtel builds infrastructure, energy, mining and government projects.",
+      "source": {
+        "title": "Scripted test source: About Bechtel",
+        "url": "https://example.test/bechtel-about",
+        "domain": "example.test",
+        "kind": "web",
+        "basis": "cited"
+      },
+      "filedAtStep": 0,
+      "usedAtSteps": [
+        6
+      ],
+      "links": [
+        "f1796974318975491"
+      ]
+    },
+    {
+      "id": "f1796974318983626",
+      "contextId": "bechtel",
+      "claim": "Bechtel was founded in 1898.",
+      "source": {
+        "title": "Scripted test source: Bechtel history",
+        "url": "https://example.test/bechtel-history",
+        "domain": "example.test",
+        "kind": "web",
+        "basis": "cited"
+      },
+      "filedAtStep": 0,
+      "usedAtSteps": [
+        8
+      ],
+      "links": [],
+      "how": "web"
+    },
+    {
+      "id": "f1796974318989848",
+      "contextId": "cargill",
+      "claim": "Cargill reported revenue of about $154 billion for fiscal year 2025.",
+      "source": {
+        "title": "Scripted test source: Cargill annual report",
+        "url": "https://example.test/cargill-annual-report",
+        "domain": "example.test",
+        "kind": "web",
+        "basis": "cited"
+      },
+      "filedAtStep": 0,
+      "usedAtSteps": [],
+      "links": []
+    },
+    {
+      "id": "f1796974319010941",
+      "contextId": "in_n_out",
+      "claim": "In-N-Out Burger operates more than 400 restaurants in the western United States.",
+      "source": {
+        "title": "Scripted test source: In-N-Out locations",
+        "url": "https://example.test/in-n-out-locations",
+        "domain": "example.test",
+        "kind": "web",
+        "basis": "returned"
+      },
+      "filedAtStep": 0,
+      "usedAtSteps": [
+        11
+      ],
+      "links": []
+    },
+    {
+      "id": "f1796974319044875",
+      "contextId": "bechtel",
+      "claim": "Bechtel has about 55,000 employees.",
+      "source": {
+        "title": "Scripted test source: Bechtel facts",
+        "url": "https://example.test/bechtel-facts",
+        "domain": "example.test",
+        "kind": "web",
+        "basis": "cited"
+      },
+      "filedAtStep": 5,
+      "usedAtSteps": [],
+      "links": []
+    },
+    {
+      "id": "f1796974319067910",
+      "contextId": "cargill",
+      "claim": "Cargill sells food ingredients, agricultural commodities and animal nutrition products.",
+      "source": {
+        "title": "Scripted test source: Cargill products and services",
+        "url": "https://example.test/cargill-products",
+        "domain": "example.test",
+        "kind": "web",
+        "basis": "cited"
+      },
+      "filedAtStep": 9,
+      "usedAtSteps": [],
+      "links": []
+    },
+    {
+      "id": "f1796974319082780",
+      "contextId": "in_n_out",
+      "claim": "In-N-Out Burger sells hamburgers, french fries and milkshakes from a short menu.",
+      "source": {
+        "title": "Scripted test source: In-N-Out menu",
+        "url": "https://example.test/in-n-out-menu",
+        "domain": "example.test",
+        "kind": "web",
+        "basis": "cited"
+      },
+      "filedAtStep": 12,
+      "usedAtSteps": [],
+      "links": []
+    }
+  ],
+  "totals": {
+    "without": {
+      "costUsd": 0.664426,
+      "ms": 202188,
+      "answered": 12
+    },
+    "with": {
+      "costUsd": 0.192342,
+      "ms": 65992.6,
+      "answered": 12,
+      "onFile": 9,
+      "halfOnFile": 0,
+      "wentOut": 2,
+      "notReused": 1,
+      "freshOnly": 0,
+      "exactRepeats": 4,
+      "gateMatches": 5
+    },
+    "cheaperPct": 71.1,
+    "fasterPct": 67.4,
+    "memoryAnswersChecked": 9,
+    "memoryAnswersAgreed": 9,
+    "factsReusedAcrossContexts": 0,
+    "memoryAnswers": 9,
+    "memoryAnswersNotChecked": [],
+    "allAnswered": true,
+    "costEstimatedSteps": 0,
+    "comparable": {
+      "steps": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        10,
+        11,
+        12
+      ],
+      "withoutUsd": 0.664426,
+      "withUsd": 0.192342,
+      "withoutMs": 202188,
+      "withMs": 65992.6,
+      "cheaperPct": 71.1,
+      "fasterPct": 67.4
+    }
+  }
+}

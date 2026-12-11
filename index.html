@@ -1,0 +1,322 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<meta name="color-scheme" content="light">
+<title>Habitat demo</title>
+<meta name="description" content="Two AI agents get the same questions. One of them is on Habitat, which gives agents a memory and a meter.">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="preload" href="fonts/archivo-latin-wdth-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="app.css">
+<link rel="modulepreload" href="mapjs/symbols.js">
+<script type="module" src="app.js"></script>
+</head>
+<body>
+
+<a class="skip-link" href="#race">Skip to the race</a>
+
+<div class="banner" id="test-banner" role="note" hidden>
+  <p><strong>Test data.</strong> A scripted stand-in answered these questions. None of these numbers are real.</p>
+</div>
+
+<header class="strip">
+  <div class="sheet strip-in">
+    <p class="wordmark">Habitat</p>
+    <p class="tag" id="tag">Demo</p>
+    <p class="mode" id="mode-line">Loading the recorded run</p>
+  </div>
+</header>
+
+<main id="top">
+
+  <section class="hero" aria-labelledby="hero-h">
+    <div class="sheet hero-in">
+      <h1 id="hero-h">AI agents keep paying to look up things they already worked out.</h1>
+      <p class="lede">And nobody can see what they are doing or spending while they do it. Habitat gives agents a memory and a meter. Below, two agents get the same <span id="hero-count">twelve</span> questions. One of them is on Habitat.</p>
+      <div class="start" id="start-area">
+        <button class="btn btn-primary" id="start" type="button">Start the race</button>
+        <p class="start-note" id="start-note">Loading the recorded run.</p>
+        <p class="start-error" id="start-error" role="alert" hidden>
+          <span id="start-error-text">The recorded run did not load.</span>
+          <button class="btn btn-small" id="start-retry" type="button">Retry</button>
+        </p>
+        <noscript><p class="start-note">This page needs JavaScript to replay the run.</p></noscript>
+      </div>
+    </div>
+  </section>
+
+  <section class="band race" id="race" aria-labelledby="race-h" tabindex="-1" data-phase="before">
+    <div class="sheet stage" id="stage">
+
+      <!-- The survey sheet: what With Habitat has on file, drawn as the race runs. Its space is reserved in app.css. -->
+      <figure class="survey" id="survey" aria-labelledby="survey-cap">
+        <div class="survey-host" id="map-strip"><p class="survey-wait" id="strip-wait">The survey sheet: what With Habitat has on file.</p></div>
+        <figcaption class="survey-cap" id="survey-cap">The survey sheet: what With Habitat has on file, company by company. A dotted trail is one question.</figcaption>
+      </figure>
+
+      <!-- The call: what just happened, in words. At the end it carries the verdict. -->
+      <div class="call" id="call" data-kind="before">
+        <div class="call-head">
+          <h2 id="race-h">The race</h2>
+          <p class="call-speed" id="speed-line"></p>
+          <div class="btn-row call-actions">
+            <button class="btn btn-small" id="play" type="button" disabled>Start the race</button>
+            <button class="btn btn-small" id="skip" type="button" disabled>Skip to the end</button>
+          </div>
+        </div>
+        <div class="call-body" id="call-body">
+          <p class="call-title" id="call-title"></p>
+          <div class="call-text" id="call-text"></div>
+        </div>
+        <div class="verdict" id="verdict" role="group" aria-label="The race is over" tabindex="-1" hidden>
+          <p class="verdict-nums" id="verdict-nums"></p>
+          <p class="verdict-line" id="verdict-line"></p>
+          <button class="btn btn-go" id="to-results" type="button">See the results</button>
+        </div>
+        <p class="call-level" id="call-level"></p>
+      </div>
+
+      <!-- The meter: a cap applied to the recorded spend. -->
+      <div class="desk" id="desk">
+        <h3><label for="cap">The meter: a spending cap for each agent</label></h3>
+        <div class="cap-row">
+          <input type="range" id="cap" min="0" max="2" step="0.01" value="2" disabled>
+          <output id="cap-out" for="cap">$0.00</output>
+        </div>
+        <p class="cap-note" id="cap-note">Drag it down. It is applied to the recorded spend; nothing is run again.</p>
+        <p class="cap-try" id="cap-try" hidden><button class="btn btn-small" id="cap-try-btn" type="button">Try a lower cap</button> <span id="cap-try-text"></span></p>
+      </div>
+
+      <div class="board" id="board">
+        <article class="lane lane-without" id="log-without" aria-labelledby="log-without-h" data-phase="waiting">
+          <header class="lane-head">
+            <h3 id="log-without-h">Without Habitat</h3>
+            <p class="lane-tag">Researches every question on the web, every time.</p>
+            <p class="lane-state" id="state-without">Waiting</p>
+          </header>
+          <dl class="counters">
+            <div class="counter counter-spent"><dt id="per-without">Spent</dt><dd id="c-spent-without">$0.0000</dd></div>
+            <div class="counter counter-time"><dt>On its clock</dt><dd id="c-time-without">0.0 s</dd></div>
+            <div class="counter counter-small"><dt>answered</dt><dd><span id="c-answered-without">0</span><span class="of" id="c-of-without"></span></dd></div>
+            <div class="counter counter-small counter-memory"><dt>from memory</dt><dd id="c-memory-without">0</dd></div>
+          </dl>
+          <div class="spend">
+            <div class="spend-track" aria-hidden="true"><div class="spend-fill" id="spend-fill-without"></div><div class="spend-capmark" id="spend-capmark-without"></div></div>
+            <p class="spend-text" id="spend-text-without">Spend against the cap</p>
+          </div>
+        </article>
+
+        <article class="lane lane-with" id="log-with" aria-labelledby="log-with-h" data-phase="waiting">
+          <header class="lane-head">
+            <h3 id="log-with-h">With Habitat</h3>
+            <p class="lane-tag">Checks what is on file first.</p>
+            <p class="lane-state" id="state-with">Waiting</p>
+          </header>
+          <dl class="counters">
+            <div class="counter counter-spent"><dt id="per-with">Spent</dt><dd id="c-spent-with">$0.0000</dd></div>
+            <div class="counter counter-time"><dt>On its clock</dt><dd id="c-time-with">0.0 s</dd></div>
+            <div class="counter counter-small"><dt>answered</dt><dd><span id="c-answered-with">0</span><span class="of" id="c-of-with"></span></dd></div>
+            <div class="counter counter-small counter-memory"><dt>from memory</dt><dd id="c-memory-with">0</dd></div>
+          </dl>
+          <div class="spend">
+            <div class="spend-track" aria-hidden="true"><div class="spend-fill" id="spend-fill-with"></div><div class="spend-capmark" id="spend-capmark-with"></div></div>
+            <p class="spend-text" id="spend-text-with">Spend against the cap</p>
+          </div>
+        </article>
+      </div>
+
+      <table class="ledger race-ledger" id="ledger">
+        <caption class="sr-only">One row for each question. Each row shows what Without Habitat did and what With Habitat did, filled in as they answer.</caption>
+        <thead>
+          <tr>
+            <th scope="col" class="c-n"><span class="sr-only">Question number</span></th>
+            <th scope="col" class="c-q">Question</th>
+            <th scope="col" class="c-o g-without"><span class="sr-only">Without Habitat: </span>Outcome</th>
+            <th scope="col" class="c-t g-without"><span class="sr-only">Without Habitat: </span>Time</th>
+            <th scope="col" class="c-c g-without"><span class="sr-only">Without Habitat: </span>Cost</th>
+            <th scope="col" class="c-o g-with"><span class="sr-only">With Habitat: </span>Outcome</th>
+            <th scope="col" class="c-t g-with"><span class="sr-only">With Habitat: </span>Time</th>
+            <th scope="col" class="c-c g-with"><span class="sr-only">With Habitat: </span>Cost</th>
+          </tr>
+        </thead>
+        <tbody></tbody>
+      </table>
+      <p class="fine ledger-foot">Select a question to read both answers, their sources and what memory did.</p>
+
+      <div class="notes" id="notes">
+        <h3>What happened</h3>
+        <p class="notes-empty" id="notes-empty">Notes are kept here when something worth a note happens.</p>
+        <ol class="notes-list" id="notes-list"></ol>
+      </div>
+
+      <div class="legend" id="legend">
+        <h3>How to read the marks</h3>
+        <dl id="legend-list"></dl>
+      </div>
+    </div>
+  </section>
+
+  <section class="band results" id="results" aria-labelledby="results-h" tabindex="-1">
+    <div class="sheet band-in">
+      <div class="margin">
+        <h2 id="results-h">Results</h2>
+        <p class="fine" id="results-scope">Totals for the whole run.</p>
+      </div>
+      <div class="main">
+        <p class="locked" id="results-locked">These fill in when the race ends. <button class="btn btn-small" id="results-start" type="button" disabled>Start the race</button> <button class="btn btn-small" id="results-skip" type="button" disabled>Skip to the end</button></p>
+        <ul class="stats" id="stats" hidden>
+          <li class="stat" id="stat-cost"><p class="stat-num"></p><p class="stat-label"></p><p class="stat-sub"></p></li>
+          <li class="stat" id="stat-time"><p class="stat-num"></p><p class="stat-label"></p><p class="stat-sub"></p></li>
+          <li class="stat" id="stat-memory"><p class="stat-num"></p><p class="stat-label"></p><p class="stat-sub"></p></li>
+          <li class="stat" id="stat-check"><p class="stat-num"></p><p class="stat-label"></p><p class="stat-sub"></p></li>
+        </ul>
+        <p class="results-note" id="results-compare" hidden></p>
+        <p class="results-note" id="results-why" hidden></p>
+        <p class="fine" id="results-cap-note" hidden></p>
+      </div>
+    </div>
+  </section>
+
+  <section class="band team" id="team" aria-labelledby="team-h">
+    <div class="sheet band-in">
+      <div class="margin">
+        <h2 id="team-h">What that means for a team</h2>
+        <p class="fine">A handful of questions is a sample. This scales the run's measured averages to a month of work. Move the three controls to your own numbers.</p>
+      </div>
+      <div class="main">
+        <p class="locked" id="team-locked">This fills in when the race ends, from the averages it measured.</p>
+        <form class="projection" id="projection" hidden>
+          <p class="projection-tag">Projection</p>
+          <div class="proj-inputs">
+            <div class="field">
+              <label for="proj-q">Questions a month</label>
+              <output id="proj-q-out" for="proj-q">100,000</output>
+              <input type="range" id="proj-q" min="0" max="300" step="1" value="200">
+              <p class="range-ends" aria-hidden="true"><span>1,000</span><span>1,000,000</span></p>
+            </div>
+            <div class="field">
+              <label for="proj-s">Share of questions that overlap earlier ones</label>
+              <output id="proj-s-out" for="proj-s">0%</output>
+              <input type="range" id="proj-s" min="0" max="100" step="1" value="0">
+              <p class="range-ends" aria-hidden="true"><span>0%</span><span>100%</span></p>
+            </div>
+            <div class="field">
+              <label for="proj-c">What one researched question costs you</label>
+              <output id="proj-c-out" for="proj-c">$0.00</output>
+              <input type="range" id="proj-c" min="0" max="270" step="1" value="0">
+              <p class="range-ends" aria-hidden="true"><span>$0.01</span><span>$5.00</span></p>
+            </div>
+          </div>
+          <p class="fine" id="proj-share-note"></p>
+          <div class="proj-out" id="proj-out">
+            <div class="proj-row">
+              <p class="proj-who">Without Habitat</p>
+              <div class="proj-bar" aria-hidden="true"><div class="proj-fill proj-fill-without" id="proj-bar-without"></div></div>
+              <p class="proj-num" id="proj-usd-without"></p>
+              <p class="proj-hours" id="proj-hours-without"></p>
+            </div>
+            <div class="proj-row">
+              <p class="proj-who">With Habitat</p>
+              <div class="proj-bar" aria-hidden="true"><div class="proj-fill proj-fill-with" id="proj-bar-with"></div></div>
+              <p class="proj-num" id="proj-usd-with"></p>
+              <p class="proj-hours" id="proj-hours-with"></p>
+            </div>
+            <p class="proj-diff" id="proj-diff"></p>
+          </div>
+          <p class="proj-problem" id="proj-problem" hidden></p>
+          <p class="fine proj-formula" id="proj-formula"></p>
+        </form>
+      </div>
+    </div>
+  </section>
+
+  <section class="band inside" id="inside" aria-labelledby="inside-h" tabindex="-1">
+    <div class="sheet band-in">
+      <div class="margin">
+        <h2 id="inside-h">Look inside the memory</h2>
+        <p class="fine">Every marker is one stored fact, inside the boundary of the company it was filed under. Memory only reuses a fact inside the boundary it was filed in.</p>
+        <p class="fine" id="map-status" role="status"></p>
+      </div>
+      <div class="main">
+        <div class="map-host" id="map-host"><p class="map-wait" id="map-wait">Nothing on file yet. The sheet fills in as With Habitat files what it learns.</p></div>
+        <div class="factlist" id="factlist" hidden></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="band next" id="next" aria-labelledby="next-h">
+    <div class="sheet band-in">
+      <div class="margin">
+        <h2 id="next-h">Where this goes</h2>
+      </div>
+      <div class="main prose">
+        <p>Built today: the memory and the meter you just watched. Each team's memory is its own, so what your agents work out stays on file for your agents.</p>
+        <p>Planned, not built: shared ground. Structured, sourced data on private companies that any agent could use from its first question, and one place where a team's agents are deployed, talked to and watched over.</p>
+        <p>The first people we are building for are insurance data startups that sell to large insurers. Their agents look up the same companies again and again, and a number borrowed from the wrong company is the mistake they cannot afford.</p>
+      </div>
+    </div>
+  </section>
+
+  <section class="band turn" id="turn" aria-labelledby="turn-h">
+    <div class="sheet band-in">
+      <div class="margin">
+        <h2 id="turn-h">Your turn</h2>
+      </div>
+      <div class="main turn-grid">
+        <div class="again">
+          <h3>Run it again</h3>
+          <p id="again-text">Play the race again from the start.</p>
+          <button class="btn" id="again" type="button" disabled>Run it again</button>
+          <p class="fine" id="again-error" role="alert" hidden></p>
+        </div>
+        <div class="ask">
+          <form id="ask-form" novalidate>
+            <h3><label for="ask-q" id="ask-label">Ask about one of these companies</label></h3>
+            <p class="ask-companies" id="ask-companies"></p>
+            <textarea id="ask-q" rows="2" autocomplete="off" spellcheck="true" aria-describedby="ask-count ask-note"></textarea>
+            <div class="ask-row">
+              <button class="btn" id="ask-send" type="submit">Ask</button>
+              <p class="ask-count" id="ask-count">0 of 300 characters</p>
+            </div>
+            <p class="ask-msg" id="ask-msg" role="status"></p>
+            <p class="ask-note" id="ask-note"></p>
+            <button class="btn btn-small" id="ask-retry" type="button" hidden>Retry</button>
+          </form>
+          <p class="ask-static" id="ask-static" hidden>The question box needs the live server, and this copy of the page is running without it. Everything else on the page works.</p>
+          <table class="ledger ask-ledger" id="ask-ledger" hidden>
+            <caption class="sr-only">Your questions, newest first</caption>
+            <thead><tr><th scope="col" class="c-q">Your question</th><th scope="col" class="c-o">Outcome</th><th scope="col" class="c-t">Time</th><th scope="col" class="c-c">Cost</th></tr></thead>
+            <tbody></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="band real" id="real" aria-labelledby="real-h">
+    <div class="sheet band-in">
+      <div class="margin">
+        <h2 id="real-h">What is real here</h2>
+      </div>
+      <div class="main">
+        <ul class="real-list" id="real-list">
+          <li>The race replays one run from a file. Every number on this page comes from that file.</li>
+        </ul>
+      </div>
+    </div>
+  </section>
+
+</main>
+
+<footer class="foot">
+  <div class="sheet">
+    <p>Habitat. Set in Archivo, used under the SIL Open Font License.</p>
+  </div>
+</footer>
+
+<div class="sr-only" id="announce" aria-live="polite" aria-relevant="additions"></div>
+
+</body>
+</html>
