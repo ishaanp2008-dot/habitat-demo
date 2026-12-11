@@ -8,7 +8,7 @@ import {
   AGENTS, AGENT_NAME, stateAt, allowedCount, notesFor, callFor, levelLine, phaseAt, rowWords,
   spokenOutcome, verdictOf, safeUrl, boostAt, simAtPlay, sourcesHeading, factSourceWords, madeNoSearch,
 } from './model.js';
-import { usd4, usd2, secs, whole, plural } from './format.js';
+import { usd4, usdCell, usd2, secs, whole, plural } from './format.js';
 import { $, el, glyph, setText, clear, sourceItem, reducedMotion, tableRoles } from './dom.js';
 
 // Tier "exact" is said by the step's exactWording, never by the tier alone.
@@ -242,12 +242,12 @@ export function createRace({ model, speed, announce, onChange, onLand, onShowOnM
       if (item.fromMemory) cls += ' is-memory';
       if (a.agent === 'with' && item.outcomeKey === 'not_reused') cls += ' is-refused';
       setText(cell.t, secs(item.ms));
-      setText(cell.c, usd4(item.costUsd));
+      setText(cell.c, usdCell(item.costUsd));
     } else {
       cell.o.append(el('span', { class: 'o-main', text: 'No answer: the call failed' }));
       cls += ' is-failed';
       setText(cell.t, secs(item.ms));
-      setText(cell.c, usd4(item.costUsd));
+      setText(cell.c, usdCell(item.costUsd));
     }
     setGroup(cell, cls);
   }

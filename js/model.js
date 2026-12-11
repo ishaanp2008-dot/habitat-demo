@@ -107,7 +107,9 @@ function buildLane(run, agent, questions, stepByN) {
   };
 }
 
-export function prepare(run) {
+// earlier: the run whose memory this one carried over, when the page has it loaded (only its
+// questions are read, to count word-for-word repeats across the two days).
+export function prepare(run, earlier) {
   const questions = [...run.questions].sort((a, b) => a.n - b.n);
   const stepByN = new Map(run.steps.map((s) => [s.n, s]));
   const contextById = new Map(run.contexts.map((c) => [c.id, c]));
@@ -123,6 +125,7 @@ export function prepare(run) {
     run, questions, stepByN, contextById, factById, lanes, maxCap, labelOf,
     isMock: run.provenance.kind !== 'live-api',
     askedLabel: (n) => labelOf((qByN.get(n) || {}).contextId),
+    earlierQuestions: earlier && Array.isArray(earlier.questions) ? earlier.questions.map((q) => q.text) : null,
   };
 }
 
@@ -327,7 +330,7 @@ export function rowWords(model, item) {
     const how = half.gap && half.gap.how;
     kind = noSearch ? 'rest ' + NO_SEARCH : how === 'web' ? 'rest from the web' : how === 'model' ? 'rest written by the small model' : 'rest filled in';
   } else if (item.outcomeKey === 'fresh_only') {
-    kind = 'latest asked, memory skipped' + (noSearch ? '; ' + NO_SEARCH : '');
+    kind = 'memory skipped' + (noSearch ? '; ' + NO_SEARCH : '');
   } else if (noSearch) kind = NO_SEARCH;
   if (item.outcomeKey === 'not_reused') {
     sub = refusedWords(model, half.refused).matched + ' Not used for ' + model.askedLabel(item.n) + '.';
@@ -353,11 +356,26 @@ function refusedWords(model, refused) {
 }
 
 // ---- Why this is not a cache, in this run's own numbers ---------------------------
-// Two kinds of cache, two different answers. A cache keyed on a question's
-// exact wording can only answer word-for-word repeats: the run counts those.
-// A lookup that matches on similar wording (a semantic cache, a plain vector
-// search) is the kind that would have used the lookalike Habitat set aside.
+// Habitat keeps facts, not answers: the lead says so only with a memory answer
+// built from facts that two or more different questions filed, then the half
+// on file and the latest skipped, then the company check, then the counts. The
+// exact-wording count is taken from the question texts (and the carried-over
+// run's, when the page has it), never from what Habitat's own tier answered.
 // A count the run does not carry is left out, never guessed.
+const sameQuestion = (s) => String(s || '').toLowerCase().replace(/(\d),(?=\d)/g, '$1').replace(/[^a-z0-9\s]/g, ' ').replace(/\s+/g, ' ').trim();
+export function verbatimRepeats(model) {
+  const seen = new Set((model.earlierQuestions || []).map(sameQuestion));
+  const out = [];
+  for (const q of model.questions) {
+    const k = sameQuestion(q.text);
+    const w = (model.stepByN.get(q.n) || {}).with || {};
+    if (seen.has(k) || (w.tier === 'exact' && w.exactWording === true)) out.push(q.n);
+    seen.add(k);
+  }
+  return out;
+}
+const questionsSaid = (ns) => plural(ns.length, 'question ', 'questions ') + listWords(ns.map(String));
+
 export function cacheWords(model) {
   const t = model.run.totals;
   const total = model.questions.length;
@@ -370,24 +388,47 @@ export function cacheWords(model) {
   const rew = reworded(full);
   const half = mem.filter((i) => i.outcomeKey === 'half_on_file').length;
   const setAside = items.filter((i) => Array.isArray(i.half.refused) && i.half.refused.length > 0);
+  const verbatim = verbatimRepeats(model);
+  const carried = /^carried over/.test(String(model.run.provenance.memoryAtStart || ''));
+
+  // facts, not answers: a memory answer to a new question, from facts two or more questions filed
+  const lead = [];
+  for (const i of full) {
+    if (verbatim.includes(i.n)) continue;
+    const by = [...new Set((i.half.used || []).map((id) => (model.factById.get(id) || {}).filedAtStep)
+      .filter((n) => isNum(n) && n > 0 && n < i.n))].sort((a, b) => a - b);
+    if (by.length < 2) continue;
+    lead.push('Habitat keeps facts, not answers. Question ' + i.n + (carried && !model.earlierQuestions ? ' had not been asked earlier in this run' : ' had never been asked')
+      + ', and it was answered from facts filed by ' + questionsSaid(by) + '.');
+    break;
+  }
+  const part = mem.find((i) => i.outcomeKey === 'half_on_file');
+  if (part) {
+    const how = part.half.gap && part.half.gap.how;
+    lead.push('Question ' + part.n + ' was half on file: Habitat used what it had and '
+      + (how === 'model' ? 'had the small model write only the missing piece' : how === 'web' && !answeredWithoutSearch(part) ? 'looked up only the missing piece on the web' : 'filled in only the missing piece')
+      + '. A cache returns a whole stored answer or nothing.');
+  }
+  const latest = items.find((i) => i.outcomeKey === 'fresh_only');
+  if (latest) lead.push('Question ' + latest.n + ' asked for the latest, so Habitat skipped memory on purpose and researched it fresh.');
 
   let wording = '';
   if (mem.length && exact !== null) {
-    wording = exact === 0
-      ? 'A cache keyed on a question’s exact wording could not have answered any of the ' + total + ' questions here: none repeats an earlier one word for word.'
-      : 'A cache keyed on a question’s exact wording could have answered only the word-for-word ' + plural(exact, 'repeat', 'repeats') + ': ' + exact + ' of the ' + total + ' questions here.';
     const more = [];
+    if (exact) more.push(exact + ' word-for-word ' + plural(exact, 'repeat', 'repeats'));
     if (rew) more.push(rew + ' reworded ' + plural(rew, 'repeat', 'repeats') + ' of an earlier question, matched by the same key words');
-    if (gate) more.push(gate + ' reworded ' + plural(gate, 'question', 'questions') + ' that a small model matched to facts on file');
-    if (half) more.push(half + ' it had only part of on file');
-    if (exact && more.length) more.unshift('the ' + plural(exact, 'repeat', exact + ' repeats'));
-    wording += ' Habitat answered ' + mem.length + ' from memory' + (mem.length > exact && more.length ? ': ' + listWords(more) + '.' : '.');
+    if (gate) more.push(gate + ' ' + plural(gate, 'question', 'questions') + ' worded differently from anything asked before, which a small model matched to facts on file');
+    if (half) more.push(half + ' half on file');
+    // the small-model item has a comma of its own, so three or more are kept apart by semicolons
+    const listed = more.length > 2 ? more.slice(0, -1).join('; ') + '; and ' + more[more.length - 1] : more.join(' and ');
+    wording = 'Habitat answered ' + mem.length + ' of the ' + total + ' from memory' + (mem.length > exact && more.length ? ': ' + listed + '.' : '.')
+      + (verbatim.length === 0
+        ? ' A cache keyed on exact wording could have answered none of them: no question here repeats an earlier one word for word.'
+        : ' A cache keyed on exact wording could have answered only the word-for-word ' + plural(verbatim.length, 'repeat', 'repeats') + ', ' + questionsSaid(verbatim) + '.');
   }
 
   const refusal = items.find((i) => i.outcomeKey === 'not_reused' && Array.isArray(i.half.refused) && i.half.refused.length) || null;
   let similar = '';
-  let here = '';
-  let short = '';
   let call = '';
   if (refusal) {
     const rw = refusedWords(model, refusal.half.refused);
@@ -395,14 +436,12 @@ export function cacheWords(model) {
     const named = rw.owners !== 'another company';
     const fact = rw.many ? 'facts filed for ' + rw.owners : 'a fact filed for ' + rw.owners;
     const that = !named ? 'that fact' : rw.many ? 'those ' + rw.owners + ' facts' : 'that ' + rw.owners + ' fact';
-    here = 'A cache keyed on the exact wording would have missed here and researched, as Habitat did: question ' + refusal.n + ' had not been asked before.';
-    short = 'A lookup that matches on similar wording (a semantic cache or a plain vector search) would have answered the question about ' + asked + ' with ' + that + '. Habitat checks which company a fact belongs to first.';
     // the call beside the sheet has room for two lines here; the line before it says the fact was set aside
     call = 'A semantic cache or a vector search would have used ' + that + '.';
-    similar = 'On question ' + refusal.n + ', about ' + asked + ', Habitat’s lookup matched ' + fact + '. A lookup that stops there, matching on similar wording (a semantic cache or a plain vector search), would answer the question about ' + asked + ' with ' + (rw.many ? 'the facts filed for ' : 'the fact filed for ') + rw.owners + '. Habitat checks which company a fact belongs to, set ' + (rw.many ? 'them' : 'it') + ' aside and researched ' + asked + '.';
-    if (setAside.length > 1) similar += ' It set a lookalike aside on ' + setAside.length + ' of the ' + total + ' questions.';
+    similar = 'On question ' + refusal.n + ', about ' + asked + ', Habitat’s lookup found ' + fact + '. A semantic cache or a plain vector search matches on wording alone, so it would have used '
+      + (rw.many ? 'those facts' : 'that fact') + '. Habitat checked which company ' + (rw.many ? 'they belong' : 'it belongs') + ' to, set ' + (rw.many ? 'them' : 'it') + ' aside and researched ' + asked + '.';
   }
-  return { exact, gate, half, fromMemory: mem.length, total, setAside: setAside.length, refusalN: refusal ? refusal.n : null, wording, similar, here, short, call };
+  return { exact, gate, half, verbatim: verbatim.length, fromMemory: mem.length, total, setAside: setAside.length, refusalN: refusal ? refusal.n : null, lead: lead.join(' '), wording, similar, call };
 }
 
 // What the legend says an outcome means. Only "Half on file" depends on the
@@ -508,8 +547,6 @@ export function notesFor(model) {
     } else {
       paras.push('Question ' + refusal.n + ' asked about ' + asked + '. A matching fact was on file for another company, so it was set aside and ' + asked + ' was researched fresh.');
     }
-    if (cache.here) paras.push(cache.here);
-    if (cache.short) paras.push(cache.short);
     notes.push({
       kind: 'not_reused', n: refusal.n, title: 'Not reused', paras, quote,
       call: [
@@ -625,7 +662,7 @@ export function callFor(model, { phase, simMs, capUsd }) {
     if (carried > 0) {
       lines.push('Memory starts with the ' + carried + ' ' + plural(carried, 'fact', 'facts') + ' an earlier run filed, so an answer can be on file from the first question.');
     } else if (ph.now === 'Searching the web' && ph.before.includes('Looked in memory') && !madeNoSearch(item.half)) {
-      lines.push('With Habitat looked in memory first. Nothing there answers question ' + item.n + ', so it is searching the web, like the other agent.');
+      lines.push('With Habitat looked in memory first. Nothing there answers question ' + item.n + ', so it is searching the web' + (madeNoSearch((model.lanes.without.items[0] || {}).half) ? '.' : ', like the other agent.'));
     } else {
       lines.push('Both agents have started on question ' + item.n + '.');
     }
@@ -763,7 +800,7 @@ export function resultsOf(model) {
   // why this is not a cache, in this run's own counts; a run with neither a
   // memory answer nor a refusal has nothing to show for it, and says so
   const cache = cacheWords(model);
-  const why = [cache.wording, cache.similar].filter(Boolean).join(' ')
+  const why = [cache.lead, cache.similar, cache.wording].filter(Boolean).join(' ')
     || 'This run has no answer from memory and no fact set aside, so it shows nothing about that either way.';
 
   const r = {
@@ -933,7 +970,7 @@ export function memoryStartWords(memoryAtStart, titleOf) {
   const id = (m.match(/^carried over from (\S+)$/) || [])[1];
   if (id) {
     const title = typeof titleOf === 'function' ? titleOf(id) : null;
-    return title ? 'with what the run “' + title + '” filed' : 'with what an earlier run filed';
+    return title ? 'with what “' + title.split(':')[0] + '” filed' : 'with what an earlier run filed';
   }
   return /^carried over/.test(m) ? 'with what an earlier run filed' : null;
 }
@@ -983,8 +1020,9 @@ export function provenanceLines(model, speed, titleOf) {
     lines.push('On a recorded run, dollars are computed from the tokens the API reported, times list prices, plus a fee for each web search. Here they are scripted.');
   }
   if (typeof p.note === 'string' && p.note.trim()) lines.push('The recorder’s note on this run: ' + p.note.trim());
-  lines.push('The replay is time-compressed. ' + speedSentence(speed).replace(/^Replaying/, 'It plays'));
-  lines.push('The replay is not even all the way through: once With Habitat has finished, the rest of Without Habitat’s questions play ' + FAST_FORWARD + ' times faster again. The clocks and the totals are the recorded ones.');
+  lines.push(speed.factor > 1
+    ? 'The replay is sped up: ' + speedText(speed.factor) + ', then ' + speedText(speed.factor * FAST_FORWARD) + ' once With Habitat has finished. The clocks and the totals are the recorded seconds and dollars.'
+    : speedSentence(speed).replace(/^Replaying/, 'It plays') + ' Once With Habitat has finished, the rest plays ' + FAST_FORWARD + ' times faster. The clocks and the totals are the recorded ones.');
   lines.push('The cap slider is applied to the recorded spend after the fact. Nothing is run again when you drag it. ' + CAP_RULE);
   lines.push('The team projection is arithmetic on this run’s averages and on the numbers you set. It is not a measurement.');
   lines.push('Answers are an AI agent’s research. Each one says whether its pages were cited by the answer or only returned by its search, and each fact says the same. They are not advice.');
@@ -1052,7 +1090,7 @@ export function describeReply(r, known) {
     if (r.outcome === 'on_file') kind = r.tier === 'exact' ? exactKindOf(r) : TIER_KIND[r.tier] || '';
     else if (r.researched && madeNoSearch(r) && (r.outcome === 'went_out' || r.outcome === 'not_reused')) kind = NO_SEARCH;
     else if (r.outcome === 'half_on_file') kind = r.gap && r.gap.how === 'web' ? (madeNoSearch(r) ? 'rest ' + NO_SEARCH : 'rest from the web') : r.gap && r.gap.how === 'model' ? 'rest written by the small model' : '';
-    else if (r.outcome === 'fresh_only') kind = 'latest asked, memory skipped' + (r.researched && madeNoSearch(r) ? '; ' + NO_SEARCH : '');
+    else if (r.outcome === 'fresh_only') kind = 'memory skipped' + (r.researched && madeNoSearch(r) ? '; ' + NO_SEARCH : '');
     let sub = '';
     let cls = out.memory ? ' is-memory' : '';
     if (r.outcome === 'not_reused') { sub = 'a matching fact belongs to another company; researched fresh'; cls = ' is-refused'; }

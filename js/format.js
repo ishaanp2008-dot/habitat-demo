@@ -11,6 +11,12 @@ export function usd4(x) {
   return isNum(x) ? '$' + x.toFixed(4) : 'no figure';
 }
 
+// In a table cell a paid amount that rounds to $0.0000 is "<$0.0001", so it never reads as free;
+// only a step whose recorded cost is exactly 0 shows $0.0000.
+export function usdCell(x) {
+  return isNum(x) && x > 0 && x < 0.00005 ? '<$0.0001' : usd4(x);
+}
+
 // $2.00 for caps.
 export function usd2(x) {
   return isNum(x) ? '$' + x.toFixed(2) : 'no figure';

@@ -8,9 +8,9 @@
 import {
   problems, prepare, speedFor, modeLine, underButtonLine,
   resultsOf, projectionBasis, project, provenanceLines, factsByContext,
-  nextEntryOf, againWords, suggestCap, raceHeadParts, factSourceWords, CAP_RULE,
+  nextEntryOf, againWords, suggestCap, raceHeadParts, factSourceWords, CAP_RULE, madeNoSearch,
 } from './js/model.js';
-import { usd4, usd2, usdRound, secs, pct1, whole, hours, plural, sigScale } from './js/format.js';
+import { usd4, usdSaid, usd2, usdRound, secs, pct1, whole, hours, plural, sigScale } from './js/format.js';
 import { $, el, setText, clear, reducedMotion, scrollToEl, focusQuietly, createAnnouncer } from './js/dom.js';
 import { createRace } from './js/race.js';
 import { createAsk } from './js/ask.js';
@@ -107,7 +107,10 @@ function showRun(entry, run) {
   }
   if (app.race) app.race.destroy();
   app.entry = { ...entry, kind: entry.kind || run.provenance.kind };
-  app.model = prepare(run);
+  // the run this one's memory came from, when it is already loaded: its questions count as asked before
+  const from = (String(run.provenance.memoryAtStart || '').match(/^carried over from (\S+)$/) || [])[1];
+  const fromEntry = from ? ((app.index && app.index.runs) || []).find((r) => r.id === from && r.file) : null;
+  app.model = prepare(run, fromEntry ? app.runCache.get(fromEntry.file) : undefined);
   app.speed = speedFor(app.model);
   app.lastPhase = null;
   app.landed = [];
@@ -121,6 +124,9 @@ function showRun(entry, run) {
   setText($('start-note'), underButtonLine(model, speed));
   $('start-note').hidden = false;
   $('start-error').hidden = true;
+  // the lane's tag says "on the web" only when every one of its recorded answers made a search
+  const woBare = model.lanes.without.items.some((i) => i.reached && i.ok && madeNoSearch(i.half));
+  setText(document.querySelector('.lane-without .lane-tag'), woBare ? 'Researches every question from scratch, every time.' : 'Researches every question on the web, every time.');
   const n = model.questions.length;
   setText($('hero-count'), NUMBER_WORDS[n] || String(n));
 
@@ -131,6 +137,7 @@ function showRun(entry, run) {
   cap.step = String(step);
   cap.disabled = false;
   app.fast = false;
+  app.headBefore = null; // redrawn on the new race's first change
   drawRaceHead();
 
   app.race = createRace({
@@ -246,15 +253,18 @@ function startRace() {
 function drawRaceHead() {
   const line = $('speed-line');
   const p = raceHeadParts(app.model, app.speed, app.fast);
+  // nothing is replaying before the start
+  const said = (x) => (app.headBefore ? x.replace(/^Replaying at/, 'Plays at') : x);
   clear(line);
-  line.append(el('span', { text: p.lead }));
-  if (p.rate) line.append(' ', el('span', { class: 'speed-rate', text: p.rate }));
+  line.append(el('span', { text: said(p.lead) }));
+  if (p.rate) line.append(' ', el('span', { class: 'speed-rate', text: said(p.rate) }));
 }
 
 function onRaceChange({ phase, capUsd, states, fast }) {
   const { model } = app;
-  if (Boolean(fast) !== app.fast) {
+  if (Boolean(fast) !== app.fast || (phase === 'before') !== app.headBefore) {
     app.fast = Boolean(fast);
+    app.headBefore = phase === 'before';
     drawRaceHead();
   }
   const start = $('start');
@@ -350,13 +360,13 @@ function setupProjection() {
   const total = basis.memory.n + basis.researched.n;
   setText($('proj-share-note'), 'The overlap starts at this run’s own share: ' + basis.memory.n + ' of its ' + total + ' questions were answered from memory, fully or in part. This question set was written to overlap, so that is a place to start, not your number. The cost starts at what one question cost Without Habitat in this run.');
   const ratio = basis.researchRatio.toFixed(2);
-  const money = (x) => (x.n ? usd4(x.usd) : 'no figure');
+  const money = (x) => (!x.n ? 'no figure' : x.usd > 0 ? usdSaid(x.usd) : usd4(x.usd));
   const time = (x) => (x.n ? secs(x.ms) : 'no figure');
   const same = basis.same;
   const halves = app.model.lanes.with.items.filter((i) => i.reached && i.ok && i.outcomeKey === 'half_on_file').length;
   const counting = halves > 0 && basis.memory.n > halves ? ', counting the ' + (halves === 1 ? 'one' : halves) + ' it had only half on file' : '';
-  setText($('proj-formula'),
-    'How it is worked out. Without Habitat: questions × your cost for one researched question. '
+  setText($('proj-formula-text'),
+    'Without Habitat: questions × your cost for one researched question. '
     + 'With Habitat: questions × [ overlap × ' + money(basis.memory) + ' + (1 − overlap) × your cost × ' + ratio + ' ]. '
     + money(basis.memory) + ' is this run’s average answer from memory (' + basis.memory.n + ' of them' + counting + '). '
     + ratio + ' is the average cost of a question Habitat researched (' + money(basis.researched) + ', ' + basis.researched.n + ' of them) over the other agent’s average for all ' + basis.without.n + ' (' + money(basis.without) + '). '
@@ -364,8 +374,7 @@ function setupProjection() {
       ? 'Those are not the same questions. On the ' + same.n + ' Habitat researched, it paid ' + usd4(same.withUsd) + ' in all and the other agent paid ' + usd4(same.withoutUsd) + ', which is ' + same.usdRatio.toFixed(2) + ' like for like. The projection uses ' + ratio + ' so that, left on this run’s own numbers, it is this run scaled up. '
       : '')
     + 'Agent-hours use the same weights on this run’s average times: ' + time(basis.without) + ' without Habitat, ' + time(basis.memory) + ' from memory, ' + time(basis.researched) + ' researched by Habitat'
-    + (same.msRatio !== null ? ' (on those ' + same.n + ' questions: ' + secs(same.withMs) + ' against ' + secs(same.withoutMs) + ')' : '') + '. '
-    + 'Arithmetic on one run’s averages, not a measurement.');
+    + (same.msRatio !== null ? ' (on those ' + same.n + ' questions: ' + secs(same.withMs) + ' against ' + secs(same.withoutMs) + ')' : '') + '.');
   if (!projectionWired) {
     projectionWired = true;
     $('proj-q').addEventListener('input', drawProjection);
@@ -439,7 +448,8 @@ function drawAgain() {
   const btn = $('again');
   btn.disabled = false;
   $('again-error').hidden = true;
-  setText(btn, 'Run it again');
+  setText(btn, next ? 'Play the next run' : 'Run it again');
+  setText($('again-h'), next ? 'The next run' : 'Run it again');
   if (!next) {
     setText($('again-text'), 'There is one run of this kind on this page. This plays it again from the start.');
     return;

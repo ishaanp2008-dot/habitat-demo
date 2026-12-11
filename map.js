@@ -640,8 +640,8 @@ export function mount(container, run, opts = {}) {
     if (trail && trail.refusedIds.length && (trail.aside || trail.otherContextIds.length > 1)) {
       const k = trail.refusedIds.length;
       const names = trail.otherContextIds.map((id) => model.contextById.get(id).label);
-      notes.push((trail.aside ? 'Also set aside: ' : 'Set aside in all: ') + k + ' lookalike ' + plural(k, 'fact', 'facts') + ' on file for ' + listWords(names)
-        + '. ' + plural(k, 'It', 'They') + ' stayed there.');
+      notes.push((trail.aside ? 'Also set aside: ' : 'Set aside in all: ') + k + ' ' + plural(k, 'fact', 'facts') + ' on file for ' + listWords(names)
+        + ' that ' + plural(k, 'shares', 'share') + ' words with the question. ' + plural(k, 'It', 'They') + ' stayed there.');
     }
     if (onFileCount != null && onFileCount < total) {
       notes.push('The sheet shows what was on file after question ' + n + ': ' + onFileCount + ' of ' + total + ' facts.');
@@ -862,6 +862,11 @@ export function mount(container, run, opts = {}) {
     if (next === state.pinned) return;
     state.pinned = next;
     paint();
+    // on a phone the fact panel sits under the sheet: bring it up when it is out of view
+    if (fromUser && next && state.narrow && typeof panel.getBoundingClientRect === 'function' && typeof window !== 'undefined') {
+      const b = panel.getBoundingClientRect();
+      if ((b.top > window.innerHeight - 80 || b.bottom < 0) && typeof panel.scrollIntoView === 'function') panel.scrollIntoView({ block: 'nearest', behavior: reduced() ? 'auto' : 'smooth' });
+    }
     if (fromUser && typeof opts.onSelectFact === 'function') opts.onSelectFact(next);
   }
   function setIso(id, fromUser) {
@@ -888,8 +893,17 @@ export function mount(container, run, opts = {}) {
       selectStep(null, false);
       say(null);
     } else {
+      // a company or a fact chosen earlier gives way when the question walks somewhere else
+      const m = state.model;
+      const ctx = (m.stepByN.get(n) || m.questions.get(n) || {}).contextId;
+      const dropIso = state.iso != null && state.iso !== ctx;
+      const dropPin = state.pinned != null && (m.factById.get(state.pinned) || {}).contextId !== ctx;
+      if (dropIso) state.iso = null;
+      if (dropPin) state.pinned = null;
       selectStep(n, true);
       say(n);
+      if (dropPin && typeof opts.onSelectFact === 'function') opts.onSelectFact(null);
+      if (dropIso && typeof opts.onSelectContext === 'function') opts.onSelectContext(null);
     }
   }
 

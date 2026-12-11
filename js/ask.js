@@ -12,7 +12,7 @@
 // typed: the box offers the recorded questions of every listed run instead and
 // shows each one's recorded result. Nothing is run and nothing is made up.
 import { describeReply, mentionsCompany, safeUrl, sourcesHeading, recordedReply } from './model.js';
-import { usd4, secs, plural, listWords, dateLong } from './format.js';
+import { usd4, usdCell, secs, plural, listWords, dateLong } from './format.js';
 import { $, el, glyph, setText, clear, sourceItem, tableRoles, focusQuietly } from './dom.js';
 
 const LIMIT = 300;
@@ -211,7 +211,7 @@ export function createAsk({ announce, onStatus }) {
     const tr = el('tr', { class: 'row is-reached' + d.cls, role: 'row' },
       el('td', { class: 'c-q', role: 'cell' }, btn), oCell,
       el('td', { class: 'c-t', role: 'cell', text: typeof r.ms === 'number' ? secs(r.ms) : '' }),
-      el('td', { class: 'c-c', role: 'cell', text: typeof r.costUsd === 'number' ? usd4(r.costUsd) : '' }));
+      el('td', { class: 'c-c', role: 'cell', text: typeof r.costUsd === 'number' ? usdCell(r.costUsd) : '' }));
 
     const wrap = el('div', { class: 'detail-in' });
     if (hasAnswer && !unchecked) wrap.append(el('p', { class: 'answer', text: r.answer }));

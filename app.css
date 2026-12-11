@@ -459,6 +459,8 @@ h1 {
 .proj-diff .saved { color: var(--flag); font-size: 2.5rem; font-weight: 700; font-stretch: 76%; line-height: 0.95; font-variant-numeric: tabular-nums lining-nums; }
 .proj-problem { font-weight: 600; }
 .proj-formula { max-width: 68em; }
+.proj-formula summary { cursor: pointer; width: max-content; max-width: 100%; }
+.proj-formula p { margin: 6px 0 0; }
 
 /* ---- Map host and the text version of the map ---------------------------------------- */
 
@@ -501,6 +503,7 @@ h1 {
 .ask-static { display: grid; gap: 10px; }
 .ask-static-note { font-size: var(--size-small); line-height: 1.45; color: var(--ink-2); max-width: 44em; }
 .ask-static .ask-ledger { margin-top: 4px; }
+.ask-more summary { cursor: pointer; width: max-content; max-width: 100%; font-size: var(--size-small); }
 .ask-picks { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px 32px; align-items: start; margin-top: 6px; }
 .ask-pick-group h4 { font-size: var(--size-small); font-weight: 650; padding-bottom: 5px; border-bottom: 1px solid var(--ink); }
 .ask-pick-list { list-style: none; margin: 0; padding: 0; }

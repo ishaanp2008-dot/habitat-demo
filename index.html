@@ -223,7 +223,8 @@
             <p class="proj-diff" id="proj-diff"></p>
           </div>
           <p class="proj-problem" id="proj-problem" hidden></p>
-          <p class="fine proj-formula" id="proj-formula"></p>
+          <details class="fine proj-formula" id="proj-formula"><summary>How it is worked out</summary><p id="proj-formula-text"></p></details>
+          <p class="fine">Arithmetic on one run’s averages, not a measurement.</p>
         </form>
       </div>
     </div>
@@ -249,8 +250,8 @@
         <h2 id="next-h">Where this goes</h2>
       </div>
       <div class="main prose">
-        <p>Built today: the memory and the meter you just watched. Each team's memory is its own, so what your agents work out stays on file for your agents.</p>
-        <p>Planned, not built: shared ground. Structured, sourced data on private companies that any agent could use from its first question, and one place where a team's agents are deployed, talked to and watched over.</p>
+        <p>Habitat is being built as the web, reinvented for agents: one place where a team's agents are deployed, talked to and watched over. The two parts you just watched work today: the memory and the meter. An existing agent plugs in with one call. It asks Habitat instead of going straight to the web, and Habitat answers from file or does the research, files what it found and reports what the question cost. Each team's memory is its own, so what your agents work out stays on file for your agents.</p>
+        <p>Planned, not built: shared ground. Structured, sourced data on private companies that any agent could use from its first question.</p>
         <p>The first people we are building for are insurance data startups that sell to large insurers. Their agents look up the same companies again and again, and a number borrowed from the wrong company is the mistake they cannot afford.</p>
       </div>
     </div>
@@ -263,7 +264,7 @@
       </div>
       <div class="main turn-grid">
         <div class="again">
-          <h3>Run it again</h3>
+          <h3 id="again-h">The next run</h3>
           <p id="again-text">Play the race again from the start.</p>
           <button class="btn" id="again" type="button" disabled>Run it again</button>
           <p class="fine" id="again-error" role="alert" hidden></p>
@@ -282,9 +283,9 @@
             <button class="btn btn-small" id="ask-retry" type="button" hidden>Retry</button>
           </form>
           <div class="ask-static" id="ask-static" hidden>
-            <h3>Pick a recorded question</h3>
-            <p class="ask-static-note">This copy of the page has no server behind it, so it cannot take a typed question and nothing new is researched. Pick any recorded question to see what With Habitat did with it.</p>
-            <div class="ask-picks" id="ask-picks"></div>
+            <h3>Recorded answers</h3>
+            <p class="ask-static-note">This copy of the page has no server behind it, so it cannot take a typed question and nothing new is researched. The answers and sources of the run above are in its race table: select a question there.</p>
+            <details class="ask-more" id="ask-more"><summary>Read any recorded answer</summary><div class="ask-picks" id="ask-picks"></div></details>
           </div>
           <table class="ledger ask-ledger" id="ask-ledger" hidden>
             <caption class="sr-only">Your questions, newest first</caption>
