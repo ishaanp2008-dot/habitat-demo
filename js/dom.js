@@ -1,5 +1,4 @@
 // Small DOM helpers. Run text is only ever set with textContent.
-import { glyph as drawGlyph } from '../mapjs/symbols.js';
 
 export const $ = (id) => document.getElementById(id);
 
@@ -21,15 +20,6 @@ export function el(tag, props = {}, ...children) {
   return node;
 }
 
-// One of the four marks, drawn by the map's own symbol module so the ledger,
-// the notes, the legend and the sheet all use one set. Always printed beside
-// its words here, so it is hidden from assistive technology.
-export function glyph(outcome, opts = {}) {
-  const svg = drawGlyph(outcome, { size: opts.size || 16, gap: opts.gap, decorative: true });
-  svg.classList.add('glyph');
-  return svg;
-}
-
 // Touch the DOM only when the words change (clocks call this every frame).
 export function setText(node, text) {
   if (node && node.textContent !== text) node.textContent = text;
@@ -39,50 +29,35 @@ export function clear(node) {
   while (node.firstChild) node.removeChild(node.firstChild);
 }
 
-// A source link, or plain text when the url is not http(s).
-export function sourceItem(source, safeUrl) {
-  const title = source.title || source.domain || source.url || 'Source';
-  const url = safeUrl(source.url);
-  const li = el('li');
-  if (url) {
-    li.append(el('a', { href: url, rel: 'noopener noreferrer', target: '_blank' },
-      el('span', { text: title }), el('span', { class: 'sr-only', text: ' (opens in a new tab)' })));
-  } else li.append(el('span', { text: title }));
-  if (source.domain && source.domain !== title) li.append(el('span', { class: 'src-domain', text: ' ' + source.domain }));
-  return li;
-}
-
 export const reducedMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-export function scrollToEl(node, block = 'start') {
-  node.scrollIntoView({ behavior: reducedMotion() ? 'auto' : 'smooth', block });
+// The transport's icons, drawn as 16px strokes in currentColor.
+const ICONS = {
+  play: 'M5 3.5v9l7.5-4.5z',
+  pause: 'M5 3.5h2v9H5zM9 3.5h2v9H9z',
+  back: 'M4 3.5h1.6v9H4zM12 3.5v9L6.4 8z',
+  fwd: 'M10.4 3.5H12v9h-1.6zM4 3.5v9L9.6 8z',
+  end: 'M2.5 3.5v9L7 8zM7 3.5v9L11.5 8zM11.7 3.5h1.6v9h-1.6z',
+  replay: 'M3.5 8a4.5 4.5 0 1 0 1.4-3.3M3.5 3v2.5H6',
+};
+export function icon(name) {
+  const ns = 'http://www.w3.org/2000/svg';
+  const svg = document.createElementNS(ns, 'svg');
+  svg.setAttribute('viewBox', '0 0 16 16');
+  svg.setAttribute('aria-hidden', 'true');
+  const p = document.createElementNS(ns, 'path');
+  p.setAttribute('d', ICONS[name]);
+  const filled = name === 'play' || name === 'pause' || name === 'end' || name === 'back' || name === 'fwd';
+  p.setAttribute('fill', filled ? 'currentColor' : 'none');
+  p.setAttribute('stroke', 'currentColor');
+  p.setAttribute('stroke-width', filled ? '0.6' : '1.5');
+  p.setAttribute('stroke-linecap', 'round');
+  p.setAttribute('stroke-linejoin', 'round');
+  svg.append(p);
+  return svg;
 }
 
-// Move keyboard focus without yanking the page; bring the element into view
-// only when part of it is off screen or under the test-data banner, which is
-// pinned to the bottom of the window.
-export function focusQuietly(node) {
-  if (!node) return;
-  node.focus({ preventScroll: true });
-  const under = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--banner-b')) || 0;
-  const r = node.getBoundingClientRect();
-  const seen = r.top >= 0 && r.bottom <= window.innerHeight - under;
-  if (!seen) scrollToEl(node, r.height > window.innerHeight - under ? 'start' : 'nearest');
-}
-
-// Explicit roles, because the ledger rows are laid out as grids on a phone
-// and some browsers drop table semantics when display changes.
-export function tableRoles(table) {
-  table.setAttribute('role', 'table');
-  for (const g of table.querySelectorAll('thead, tbody')) g.setAttribute('role', 'rowgroup');
-  for (const r of table.querySelectorAll('tr')) r.setAttribute('role', 'row');
-  for (const h of table.querySelectorAll('thead th')) h.setAttribute('role', 'columnheader');
-}
-
-// One polite voice for the whole page. Each message is added as its own
-// element, so a screen reader reads every one in order instead of a later
-// message replacing an earlier one. Messages that arrive close together are
-// joined into one, and a final message drops whatever is still waiting.
+// One polite voice for the whole page; messages that arrive close together are joined.
 export function createAnnouncer(node, gapMs = 1600) {
   let waiting = [];
   let timer = 0;
@@ -103,8 +78,7 @@ export function createAnnouncer(node, gapMs = 1600) {
     if (!text) return;
     waiting.push(text);
     if (timer) return;
-    const wait = Math.max(0, gapMs - (Date.now() - last));
-    timer = setTimeout(flush, wait);
+    timer = setTimeout(flush, Math.max(0, gapMs - (Date.now() - last)));
   };
   say.final = (text) => {
     clearTimeout(timer);

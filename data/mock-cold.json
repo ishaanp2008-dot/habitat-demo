@@ -4,7 +4,7 @@
   "title": "First day: memory starts empty (test data)",
   "provenance": {
     "kind": "mock",
-    "recordedAt": "2026-12-11T10:28:39Z",
+    "recordedAt": "2026-12-11T20:00:39Z",
     "models": {
       "research": "claude-sonnet-5-5",
       "helper": "claude-haiku-5-5"
@@ -29,7 +29,7 @@
       }
     },
     "apiMessageCount": 0,
-    "engineCommit": "b92ec23",
+    "engineCommit": "8ee5f01",
     "engineDirty": true,
     "memoryAtStart": "empty",
     "gapFill": "web",
@@ -39,84 +39,89 @@
     "withoutUsd": 3,
     "withUsd": 3
   },
+  "notice": "Agent research from public sources. Not legal advice. Not reviewed by a lawyer.",
   "contexts": [
     {
-      "id": "cargill",
-      "label": "Cargill"
+      "id": "california",
+      "label": "California"
     },
     {
-      "id": "publix",
-      "label": "Publix"
+      "id": "florida",
+      "label": "Florida"
     },
     {
-      "id": "bechtel",
-      "label": "Bechtel"
+      "id": "new_york",
+      "label": "New York"
     },
     {
-      "id": "in_n_out",
-      "label": "In-N-Out Burger"
+      "id": "ohio",
+      "label": "Ohio"
+    },
+    {
+      "id": "texas",
+      "label": "Texas"
     }
   ],
   "questions": [
     {
       "n": 1,
-      "text": "How many employees does Cargill have?",
-      "contextId": "cargill"
+      "text": "How many days does a Texas insurer have to acknowledge a claim?",
+      "contextId": "texas"
     },
     {
       "n": 2,
-      "text": "Where is Publix headquartered?",
-      "contextId": "publix"
+      "text": "How many business days does a Texas insurer have to accept or reject a claim?",
+      "contextId": "texas"
     },
     {
       "n": 3,
-      "text": "How many employees does Cargill have?",
-      "contextId": "cargill"
+      "text": "How many days does a Texas insurer have to acknowledge a claim?",
+      "contextId": "texas"
     },
     {
       "n": 4,
-      "text": "How many employees does Publix have?",
-      "contextId": "publix"
+      "text": "How many days does a California insurer have to acknowledge a claim?",
+      "contextId": "california"
     },
     {
       "n": 5,
-      "text": "How many people does Cargill employ?",
-      "contextId": "cargill"
+      "text": "What is the deadline for a Texas insurer to acknowledge a claim?",
+      "contextId": "texas"
     },
     {
       "n": 6,
-      "text": "Where is Publix headquartered and how many employees does it have?",
-      "contextId": "publix"
+      "text": "How many days does a Texas insurer have to acknowledge a claim, and to accept or reject it?",
+      "contextId": "texas"
     },
     {
       "n": 7,
-      "text": "What does Bechtel do?",
-      "contextId": "bechtel"
+      "text": "How many days does a Florida insurer have to acknowledge a claim?",
+      "contextId": "florida"
     },
     {
       "n": 8,
-      "text": "What does Bechtel do and when was it founded?",
-      "contextId": "bechtel"
+      "text": "How many business days does a Texas insurer have to accept or reject a claim, and then to pay it?",
+      "contextId": "texas"
     },
     {
       "n": 9,
-      "text": "What is Cargill's latest annual revenue?",
-      "contextId": "cargill"
+      "text": "What is the latest New York deadline for an insurer to accept or reject a claim?",
+      "contextId": "new_york"
     },
     {
       "n": 10,
-      "text": "Which city is Publix based in?",
-      "contextId": "publix"
+      "text": "What is the deadline for a California insurer to acknowledge a claim?",
+      "contextId": "california"
     },
     {
       "n": 11,
-      "text": "When was Bechtel founded?",
-      "contextId": "bechtel"
+      "text": "How many business days does a Texas insurer have to pay a claim after accepting it?",
+      "contextId": "texas"
     },
     {
       "n": 12,
-      "text": "How many restaurants does In-N-Out Burger have?",
-      "contextId": "in_n_out"
+      "text": "What are the minimum auto liability limits in Ohio?",
+      "contextId": "ohio"
     }
   ],
   "steps": [
@@ -125,18 +130,18 @@
       "without": {
         "status": "ok",
         "startMs": 0,
-        "ms": 15884.7,
-        "costUsd": 0.058948,
+        "ms": 18886.4,
+        "costUsd": 0.065402,
         "searches": 2,
         "tokens": {
-          "in": 17484,
-          "out": 398
+          "in": 20331,
+          "out": 474
         },
-        "answer": "Test answer: Cargill has about 160,000 employees in 70 countries.",
+        "answer": "Test answer: A Texas insurer must acknowledge receipt of a claim within 15 days after it receives notice of the claim (Texas Insurance Code Section 542.055).",
         "sources": [
           {
-            "title": "Scripted test source: Cargill company overview",
-            "url": "https://example.test/cargill-about",
+            "title": "Scripted test source: Texas Insurance Code Section 542.055",
+            "url": "https://example.test/tx-ins-code-542-055",
             "domain": "example.test"
           }
         ],
@@ -144,25 +149,25 @@
         "phases": [
           {
             "label": "Researched on the web",
-            "ms": 15884.6
+            "ms": 18731.7
           }
         ]
       },
       "with": {
         "status": "ok",
         "startMs": 0,
-        "ms": 20815.3,
-        "costUsd": 0.071242,
+        "ms": 17508.6,
+        "costUsd": 0.063508,
         "searches": 2,
         "tokens": {
-          "in": 22506,
-          "out": 623
+          "in": 19164,
+          "out": 518
         },
-        "answer": "Test answer: Cargill has about 160,000 employees in 70 countries.",
+        "answer": "Test answer: A Texas insurer must acknowledge receipt of a claim within 15 days after it receives notice of the claim (Texas Insurance Code Section 542.055).",
         "sources": [
           {
-            "title": "Scripted test source: Cargill company overview",
-            "url": "https://example.test/cargill-about",
+            "title": "Scripted test source: Texas Insurance Code Section 542.055",
+            "url": "https://example.test/tx-ins-code-542-055",
             "domain": "example.test"
           }
         ],
@@ -171,23 +176,23 @@
         "tier": "research",
         "used": [],
         "filed": [
-          "f179698491925057"
+          "f1797019239670291"
         ],
         "refused": [],
         "gap": null,
-        "why": "Nothing on file for Cargill yet, so it was researched on the web.",
+        "why": "Nothing on file for Texas yet, so it was researched on the web.",
         "phases": [
           {
             "label": "Looked in memory",
-            "ms": 1
+            "ms": 1.1
           },
           {
             "label": "Researched on the web",
-            "ms": 20811.9
+            "ms": 17470.1
           },
           {
             "label": "Filed what it learned",
-            "ms": 0.8
+            "ms": 0.6
           }
         ]
       },
@@ -197,19 +202,19 @@
       "n": 2,
       "without": {
         "status": "ok",
-        "startMs": 15885.2,
-        "ms": 11776.7,
-        "costUsd": 0.037452,
-        "searches": 1,
+        "startMs": 18886.9,
+        "ms": 21079.1,
+        "costUsd": 0.070278,
+        "searches": 2,
         "tokens": {
-          "in": 12176,
-          "out": 310
+          "in": 22374,
+          "out": 553
         },
-        "answer": "Test answer: Publix Super Markets is headquartered in Lakeland, Florida.",
+        "answer": "Test answer: A Texas insurer must accept or reject a claim within 15 business days after it receives all the items, statements and forms it asked for (Texas Insurance Code Section 542.056).",
         "sources": [
           {
-            "title": "Scripted test source: Publix corporate information",
-            "url": "https://example.test/publix-corporate",
+            "title": "Scripted test source: Texas Insurance Code Section 542.056",
+            "url": "https://example.test/tx-ins-code-542-056",
             "domain": "example.test"
           }
         ],
@@ -217,25 +222,25 @@
         "phases": [
           {
             "label": "Researched on the web",
-            "ms": 11776.7
+            "ms": 21079
           }
         ]
       },
       "with": {
         "status": "ok",
-        "startMs": 20819.5,
-        "ms": 14868.7,
-        "costUsd": 0.0452,
-        "searches": 1,
+        "startMs": 17513.6,
+        "ms": 23886.4,
+        "costUsd": 0.076751,
+        "searches": 2,
         "tokens": {
-          "in": 15290,
-          "out": 462
+          "in": 25077,
+          "out": 737
         },
-        "answer": "Test answer: Publix Super Markets is headquartered in Lakeland, Florida.",
+        "answer": "Test answer: A Texas insurer must accept or reject a claim within 15 business days after it receives all the items, statements and forms it asked for (Texas Insurance Code Section 542.056).",
         "sources": [
           {
-            "title": "Scripted test source: Publix corporate information",
-            "url": "https://example.test/publix-corporate",
+            "title": "Scripted test source: Texas Insurance Code Section 542.056",
+            "url": "https://example.test/tx-ins-code-542-056",
             "domain": "example.test"
           }
         ],
@@ -244,23 +249,27 @@
         "tier": "research",
         "used": [],
         "filed": [
-          "f1796984919257854"
+          "f1797019239680573"
         ],
         "refused": [],
         "gap": null,
-        "why": "Nothing on file for Publix yet, so it was researched on the web.",
+        "why": "The facts on file for Texas did not answer this, so it was researched on the web.",
         "phases": [
           {
             "label": "Looked in memory",
-            "ms": 0.3
+            "ms": 0.9
+          },
+          {
+            "label": "Checked the facts on file",
+            "ms": 520.5
           },
           {
             "label": "Researched on the web",
-            "ms": 14867.7
+            "ms": 23363.9
           },
           {
             "label": "Filed what it learned",
-            "ms": 0.4
+            "ms": 0.5
           }
         ]
       },
@@ -270,19 +279,19 @@
       "n": 3,
       "without": {
         "status": "ok",
-        "startMs": 27665.6,
-        "ms": 15884.3,
-        "costUsd": 0.058948,
+        "startMs": 39966.5,
+        "ms": 18731.6,
+        "costUsd": 0.065402,
         "searches": 2,
         "tokens": {
-          "in": 17484,
-          "out": 398
+          "in": 20331,
+          "out": 474
         },
-        "answer": "Test answer: Cargill has about 160,000 employees in 70 countries.",
+        "answer": "Test answer: A Texas insurer must acknowledge receipt of a claim within 15 days after it receives notice of the claim (Texas Insurance Code Section 542.055).",
         "sources": [
           {
-            "title": "Scripted test source: Cargill company overview",
-            "url": "https://example.test/cargill-about",
+            "title": "Scripted test source: Texas Insurance Code Section 542.055",
+            "url": "https://example.test/tx-ins-code-542-055",
             "domain": "example.test"
           }
         ],
@@ -290,25 +299,25 @@
         "phases": [
           {
             "label": "Researched on the web",
-            "ms": 15884.3
+            "ms": 18731.5
           }
         ]
       },
       "with": {
         "status": "ok",
-        "startMs": 35691.8,
-        "ms": 1,
+        "startMs": 41404.3,
+        "ms": 1.4,
         "costUsd": 0,
         "searches": 0,
         "tokens": {
           "in": 0,
           "out": 0
         },
-        "answer": "Test answer: Cargill has about 160,000 employees in 70 countries.",
+        "answer": "Test answer: A Texas insurer must acknowledge receipt of a claim within 15 days after it receives notice of the claim (Texas Insurance Code Section 542.055).",
         "sources": [
           {
-            "title": "Scripted test source: Cargill company overview",
-            "url": "https://example.test/cargill-about",
+            "title": "Scripted test source: Texas Insurance Code Section 542.055",
+            "url": "https://example.test/tx-ins-code-542-055",
             "domain": "example.test"
           }
         ],
@@ -316,7 +325,7 @@
         "outcome": "on_file",
         "tier": "exact",
         "used": [
-          "f179698491925057"
+          "f1797019239670291"
         ],
         "filed": [],
         "refused": [],
@@ -325,443 +334,14 @@
         "phases": [
           {
             "label": "Looked in memory",
-            "ms": 0.2
+            "ms": 0.3
           },
           {
             "label": "Found the same question on file",
-            "ms": 0.5
+            "ms": 0.6
           }
         ],
         "exactWording": true
-      },
-      "check": {
-        "agrees": true,
-        "by": "claude-haiku-5-5",
-        "note": "Both answers give the same figure.",
-        "costUsd": 0.000043
-      }
-    },
-    {
-      "n": 4,
-      "without": {
-        "status": "ok",
-        "startMs": 43549.9,
-        "ms": 17126.5,
-        "costUsd": 0.061322,
-        "searches": 2,
-        "tokens": {
-          "in": 18426,
-          "out": 447
-        },
-        "answer": "Test answer: Publix has about 255,000 employees, which makes it one of the largest employee-owned companies in the United States.",
-        "sources": [
-          {
-            "title": "Scripted test source: Publix facts and figures",
-            "url": "https://example.test/publix-facts",
-            "domain": "example.test"
-          }
-        ],
-        "sourcesBasis": "cited",
-        "phases": [
-          {
-            "label": "Researched on the web",
-            "ms": 17126.4
-          }
-        ]
-      },
-      "with": {
-        "status": "ok",
-        "startMs": 35693,
-        "ms": 20632.2,
-        "costUsd": 0.068961,
-        "searches": 2,
-        "tokens": {
-          "in": 21678,
-          "out": 631
-        },
-        "answer": "Test answer: Publix has about 255,000 employees, which makes it one of the largest employee-owned companies in the United States.",
-        "sources": [
-          {
-            "title": "Scripted test source: Publix facts and figures",
-            "url": "https://example.test/publix-facts",
-            "domain": "example.test"
-          }
-        ],
-        "sourcesBasis": "cited",
-        "outcome": "not_reused",
-        "tier": "research",
-        "used": [],
-        "filed": [
-          "f1796984919265417",
-          "f1796984919266666"
-        ],
-        "refused": [
-          {
-            "factId": "f179698491925057",
-            "contextId": "cargill",
-            "claim": "Cargill has about 160,000 employees in 70 countries."
-          }
-        ],
-        "gap": null,
-        "why": "A fact on file looked similar, but it is about Cargill, not Publix, so it was set aside; the facts on file for Publix did not answer it either, so this was researched fresh.",
-        "phases": [
-          {
-            "label": "Looked in memory",
-            "ms": 0.4
-          },
-          {
-            "label": "Set aside facts from another company",
-            "ms": 0
-          },
-          {
-            "label": "Checked the facts on file",
-            "ms": 630.5
-          },
-          {
-            "label": "Researched on the web",
-            "ms": 20000.5
-          },
-          {
-            "label": "Filed what it learned",
-            "ms": 0.4
-          }
-        ]
-      },
-      "check": null
-    },
-    {
-      "n": 5,
-      "without": {
-        "status": "ok",
-        "startMs": 60679.8,
-        "ms": 15743.2,
-        "costUsd": 0.058246,
-        "searches": 2,
-        "tokens": {
-          "in": 17243,
-          "out": 376
-        },
-        "answer": "Test answer: Cargill employs about 160,000 people.",
-        "sources": [
-          {
-            "title": "Scripted test source: Cargill company overview",
-            "url": "https://example.test/cargill-about",
-            "domain": "example.test"
-          }
-        ],
-        "sourcesBasis": "cited",
-        "phases": [
-          {
-            "label": "Researched on the web",
-            "ms": 15743.2
-          }
-        ]
-      },
-      "with": {
-        "status": "ok",
-        "startMs": 56330.2,
-        "ms": 887.6,
-        "costUsd": 0.000038,
-        "searches": 0,
-        "tokens": {
-          "in": 299,
-          "out": 16
-        },
-        "answer": "• Cargill has about 160,000 employees in 70 countries.",
-        "sources": [
-          {
-            "title": "Scripted test source: Cargill company overview",
-            "url": "https://example.test/cargill-about",
-            "domain": "example.test"
-          }
-        ],
-        "sourcesBasis": "memory",
-        "outcome": "on_file",
-        "tier": "gate",
-        "used": [
-          "f179698491925057"
-        ],
-        "filed": [],
-        "refused": [],
-        "gap": null,
-        "why": "Found 1 fact on file for Cargill; the small model confirmed it answers the question, so nothing was researched.",
-        "phases": [
-          {
-            "label": "Looked in memory",
-            "ms": 0.2
-          },
-          {
-            "label": "Checked the facts on file",
-            "ms": 886.7
-          },
-          {
-            "label": "Answered from memory",
-            "ms": 0.4
-          }
-        ]
-      },
-      "check": {
-        "agrees": true,
-        "by": "claude-haiku-5-5",
-        "note": "Both answers give the same figure.",
-        "costUsd": 0.000043
-      }
-    },
-    {
-      "n": 6,
-      "without": {
-        "status": "ok",
-        "startMs": 76423.3,
-        "ms": 20394.5,
-        "costUsd": 0.068918,
-        "searches": 2,
-        "tokens": {
-          "in": 21994,
-          "out": 493
-        },
-        "answer": "Test answer: Publix is headquartered in Lakeland, Florida, and has about 255,000 employees.",
-        "sources": [
-          {
-            "title": "Scripted test source: Publix facts and figures",
-            "url": "https://example.test/publix-facts",
-            "domain": "example.test"
-          }
-        ],
-        "sourcesBasis": "cited",
-        "phases": [
-          {
-            "label": "Researched on the web",
-            "ms": 20394.5
-          }
-        ]
-      },
-      "with": {
-        "status": "ok",
-        "startMs": 57222,
-        "ms": 655.7,
-        "costUsd": 0.000043,
-        "searches": 0,
-        "tokens": {
-          "in": 344,
-          "out": 18
-        },
-        "answer": "• Publix Super Markets is headquartered in Lakeland, Florida.\n• Publix has about 255,000 employees.",
-        "sources": [
-          {
-            "title": "Scripted test source: Publix corporate information",
-            "url": "https://example.test/publix-corporate",
-            "domain": "example.test"
-          },
-          {
-            "title": "Scripted test source: Publix facts and figures",
-            "url": "https://example.test/publix-facts",
-            "domain": "example.test"
-          }
-        ],
-        "sourcesBasis": "memory",
-        "outcome": "on_file",
-        "tier": "gate",
-        "used": [
-          "f1796984919257854",
-          "f1796984919265417"
-        ],
-        "filed": [],
-        "refused": [
-          {
-            "factId": "f179698491925057",
-            "contextId": "cargill",
-            "claim": "Cargill has about 160,000 employees in 70 countries."
-          }
-        ],
-        "gap": null,
-        "why": "Found 2 facts on file for Publix; the small model confirmed they answer the question, so nothing was researched.",
-        "phases": [
-          {
-            "label": "Looked in memory",
-            "ms": 0.3
-          },
-          {
-            "label": "Set aside facts from another company",
-            "ms": 0
-          },
-          {
-            "label": "Checked the facts on file",
-            "ms": 654.4
-          },
-          {
-            "label": "Answered from memory",
-            "ms": 0.6
-          }
-        ]
-      },
-      "check": {
-        "agrees": true,
-        "by": "claude-haiku-5-5",
-        "note": "Both answers give the same figure.",
-        "costUsd": 0.000046
-      }
-    },
-    {
-      "n": 7,
-      "without": {
-        "status": "ok",
-        "startMs": 96817.8,
-        "ms": 19774.1,
-        "costUsd": 0.065906,
-        "searches": 2,
-        "tokens": {
-          "in": 20173,
-          "out": 556
-        },
-        "answer": "Test answer: Bechtel is a privately owned engineering, construction and project management company. It builds infrastructure, energy, mining and government projects.",
-        "sources": [
-          {
-            "title": "Scripted test source: About Bechtel",
-            "url": "https://example.test/bechtel-about",
-            "domain": "example.test"
-          }
-        ],
-        "sourcesBasis": "cited",
-        "phases": [
-          {
-            "label": "Researched on the web",
-            "ms": 19774.1
-          }
-        ]
-      },
-      "with": {
-        "status": "ok",
-        "startMs": 57881.4,
-        "ms": 21691.1,
-        "costUsd": 0.071406,
-        "searches": 2,
-        "tokens": {
-          "in": 22113,
-          "out": 718
-        },
-        "answer": "Test answer: Bechtel is a privately owned engineering, construction and project management company. It builds infrastructure, energy, mining and government projects.",
-        "sources": [
-          {
-            "title": "Scripted test source: About Bechtel",
-            "url": "https://example.test/bechtel-about",
-            "domain": "example.test"
-          }
-        ],
-        "sourcesBasis": "cited",
-        "outcome": "went_out",
-        "tier": "research",
-        "used": [],
-        "filed": [
-          "f1796984919286179",
-          "f1796984919286416"
-        ],
-        "refused": [],
-        "gap": null,
-        "why": "Nothing on file for Bechtel yet, so it was researched on the web.",
-        "phases": [
-          {
-            "label": "Looked in memory",
-            "ms": 0.3
-          },
-          {
-            "label": "Researched on the web",
-            "ms": 21690.2
-          },
-          {
-            "label": "Filed what it learned",
-            "ms": 0.4
-          }
-        ]
-      },
-      "check": null
-    },
-    {
-      "n": 8,
-      "without": {
-        "status": "ok",
-        "startMs": 116592.2,
-        "ms": 21234.2,
-        "costUsd": 0.070008,
-        "searches": 2,
-        "tokens": {
-          "in": 22234,
-          "out": 554
-        },
-        "answer": "Test answer: Bechtel is an engineering, construction and project management company, founded in 1898.",
-        "sources": [
-          {
-            "title": "Scripted test source: Bechtel history",
-            "url": "https://example.test/bechtel-history",
-            "domain": "example.test"
-          }
-        ],
-        "sourcesBasis": "cited",
-        "phases": [
-          {
-            "label": "Researched on the web",
-            "ms": 21234.2
-          }
-        ]
-      },
-      "with": {
-        "status": "ok",
-        "startMs": 79577.4,
-        "ms": 5083.7,
-        "costUsd": 0.010667,
-        "searches": 1,
-        "tokens": {
-          "in": 5736,
-          "out": 186
-        },
-        "answer": "• Bechtel builds infrastructure, energy, mining and government projects.\n• Bechtel is a privately owned engineering, construction and project management company.\n\nTest answer: Bechtel was founded in 1898.",
-        "sources": [
-          {
-            "title": "Scripted test source: About Bechtel",
-            "url": "https://example.test/bechtel-about",
-            "domain": "example.test"
-          },
-          {
-            "title": "Scripted test source: Bechtel history",
-            "url": "https://example.test/bechtel-history",
-            "domain": "example.test"
-          }
-        ],
-        "sourcesBasis": "memory",
-        "outcome": "half_on_file",
-        "tier": "gap-fill",
-        "used": [
-          "f1796984919286416",
-          "f1796984919286179"
-        ],
-        "filed": [
-          "f1796984919294194"
-        ],
-        "refused": [],
-        "gap": {
-          "had": "Bechtel builds infrastructure, energy, mining and government projects. Bechtel is a privately owned engineering, construction and project management company.",
-          "missing": "Test answer: Bechtel was founded in 1898.",
-          "how": "web",
-          "sourcesBasis": "cited"
-        },
-        "why": "Memory had part of the answer for Bechtel; only the missing piece was looked up on the web (1 search).",
-        "phases": [
-          {
-            "label": "Looked in memory",
-            "ms": 0.3
-          },
-          {
-            "label": "Checked the facts on file",
-            "ms": 975.3
-          },
-          {
-            "label": "Filled in only the missing piece",
-            "ms": 4107.2
-          },
-          {
-            "label": "Filed what it learned",
-            "ms": 0.4
-          }
-        ]
       },
       "check": {
         "agrees": true,
@@ -771,22 +351,22 @@
       }
     },
     {
-      "n": 9,
+      "n": 4,
       "without": {
         "status": "ok",
-        "startMs": 137827,
-        "ms": 24434.3,
-        "costUsd": 0.089308,
-        "searches": 3,
+        "startMs": 58698.1,
+        "ms": 18891.4,
+        "costUsd": 0.06498,
+        "searches": 2,
         "tokens": {
-          "in": 26734,
-          "out": 584
+          "in": 20090,
+          "out": 480
         },
-        "answer": "Test answer: Cargill reported revenue of about $154 billion for fiscal year 2025.",
+        "answer": "Test answer: A California insurer must acknowledge a claim within 15 calendar days after it receives notice of the claim (California Code of Regulations, title 10, section 2695.5(e)).",
         "sources": [
           {
-            "title": "Scripted test source: Cargill annual report",
-            "url": "https://example.test/cargill-annual-report",
+            "title": "Scripted test source: California Code of Regulations, title 10, section 2695.5",
+            "url": "https://example.test/ca-10-ccr-2695-5",
             "domain": "example.test"
           }
         ],
@@ -794,25 +374,503 @@
         "phases": [
           {
             "label": "Researched on the web",
-            "ms": 24434.2
+            "ms": 18891.4
           }
         ]
       },
       "with": {
         "status": "ok",
-        "startMs": 84665,
-        "ms": 27264,
-        "costUsd": 0.09712,
-        "searches": 3,
+        "startMs": 41405.9,
+        "ms": 21386.5,
+        "costUsd": 0.071732,
+        "searches": 2,
         "tokens": {
-          "in": 29700,
-          "out": 772
+          "in": 22656,
+          "out": 642
         },
-        "answer": "Test answer: Cargill reported revenue of about $154 billion for fiscal year 2025.",
+        "answer": "Test answer: A California insurer must acknowledge a claim within 15 calendar days after it receives notice of the claim (California Code of Regulations, title 10, section 2695.5(e)).",
         "sources": [
           {
-            "title": "Scripted test source: Cargill annual report",
-            "url": "https://example.test/cargill-annual-report",
+            "title": "Scripted test source: California Code of Regulations, title 10, section 2695.5",
+            "url": "https://example.test/ca-10-ccr-2695-5",
+            "domain": "example.test"
+          }
+        ],
+        "sourcesBasis": "cited",
+        "outcome": "not_reused",
+        "tier": "research",
+        "used": [],
+        "filed": [
+          "f1797019239689643"
+        ],
+        "refused": [
+          {
+            "factId": "f1797019239670291",
+            "contextId": "texas",
+            "claim": "In Texas, an insurer must acknowledge receipt of a claim within 15 days after receiving notice of the claim (Texas Insurance Code Section 542.055)."
+          },
+          {
+            "factId": "f1797019239680573",
+            "contextId": "texas",
+            "claim": "In Texas, an insurer must accept or reject a claim within 15 business days after receiving all items, statements and forms it requested (Texas Insurance Code Section 542.056)."
+          }
+        ],
+        "gap": null,
+        "why": "2 facts on file looked similar, but they are about Texas, not California, so they were set aside and this was researched fresh.",
+        "phases": [
+          {
+            "label": "Looked in memory",
+            "ms": 0.3
+          },
+          {
+            "label": "Set aside facts from another state",
+            "ms": 0
+          },
+          {
+            "label": "Researched on the web",
+            "ms": 21385.3
+          },
+          {
+            "label": "Filed what it learned",
+            "ms": 0.4
+          }
+        ]
+      },
+      "check": null
+    },
+    {
+      "n": 5,
+      "without": {
+        "status": "ok",
+        "startMs": 77589.6,
+        "ms": 15549.8,
+        "costUsd": 0.046008,
+        "searches": 1,
+        "tokens": {
+          "in": 15949,
+          "out": 411
+        },
+        "answer": "Test answer: The deadline is 15 days after the insurer receives notice of the claim (Texas Insurance Code Section 542.055).",
+        "sources": [
+          {
+            "title": "Scripted test source: Texas Insurance Code Section 542.055",
+            "url": "https://example.test/tx-ins-code-542-055",
+            "domain": "example.test"
+          }
+        ],
+        "sourcesBasis": "cited",
+        "phases": [
+          {
+            "label": "Researched on the web",
+            "ms": 15549.6
+          }
+        ]
+      },
+      "with": {
+        "status": "ok",
+        "startMs": 62796.4,
+        "ms": 792.3,
+        "costUsd": 0.000047,
+        "searches": 0,
+        "tokens": {
+          "in": 391,
+          "out": 16
+        },
+        "answer": "• In Texas, an insurer must acknowledge receipt of a claim within 15 days after receiving notice of the claim (Texas Insurance Code Section 542.055).",
+        "sources": [
+          {
+            "title": "Scripted test source: Texas Insurance Code Section 542.055",
+            "url": "https://example.test/tx-ins-code-542-055",
+            "domain": "example.test"
+          }
+        ],
+        "sourcesBasis": "memory",
+        "outcome": "on_file",
+        "tier": "gate",
+        "used": [
+          "f1797019239670291"
+        ],
+        "filed": [],
+        "refused": [
+          {
+            "factId": "f1797019239689643",
+            "contextId": "california",
+            "claim": "In California, an insurer must acknowledge a claim within 15 calendar days after receiving notice of the claim (California Code of Regulations, title 10, section 2695.5(e))."
+          }
+        ],
+        "gap": null,
+        "why": "Found 1 fact on file for Texas; the small model confirmed it answers the question, so nothing was researched.",
+        "phases": [
+          {
+            "label": "Looked in memory",
+            "ms": 0.4
+          },
+          {
+            "label": "Set aside facts from another state",
+            "ms": 0
+          },
+          {
+            "label": "Checked the facts on file",
+            "ms": 790.8
+          },
+          {
+            "label": "Answered from memory",
+            "ms": 0.5
+          }
+        ]
+      },
+      "check": {
+        "agrees": true,
+        "by": "claude-haiku-5-5",
+        "note": "Both answers give the same figure.",
+        "costUsd": 0.000048
+      }
+    },
+    {
+      "n": 6,
+      "without": {
+        "status": "ok",
+        "startMs": 93140,
+        "ms": 18811.6,
+        "costUsd": 0.065322,
+        "searches": 2,
+        "tokens": {
+          "in": 20411,
+          "out": 450
+        },
+        "answer": "Test answer: A Texas insurer must acknowledge a claim within 15 days, and accept or reject it within 15 business days after it receives everything it asked for (Texas Insurance Code Sections 542.055 and 542.056).",
+        "sources": [
+          {
+            "title": "Scripted test source: Texas Insurance Code Chapter 542",
+            "url": "https://example.test/tx-ins-code-542",
+            "domain": "example.test"
+          }
+        ],
+        "sourcesBasis": "cited",
+        "phases": [
+          {
+            "label": "Researched on the web",
+            "ms": 18811.6
+          }
+        ]
+      },
+      "with": {
+        "status": "ok",
+        "startMs": 63592.5,
+        "ms": 762.2,
+        "costUsd": 0.000049,
+        "searches": 0,
+        "tokens": {
+          "in": 398,
+          "out": 18
+        },
+        "answer": "• In Texas, an insurer must accept or reject a claim within 15 business days after receiving all items, statements and forms it requested (Texas Insurance Code Section 542.056).\n• In Texas, an insurer must acknowledge receipt of a claim within 15 days after receiving notice of the claim (Texas Insurance Code Section 542.055).",
+        "sources": [
+          {
+            "title": "Scripted test source: Texas Insurance Code Section 542.056",
+            "url": "https://example.test/tx-ins-code-542-056",
+            "domain": "example.test"
+          },
+          {
+            "title": "Scripted test source: Texas Insurance Code Section 542.055",
+            "url": "https://example.test/tx-ins-code-542-055",
+            "domain": "example.test"
+          }
+        ],
+        "sourcesBasis": "memory",
+        "outcome": "on_file",
+        "tier": "gate",
+        "used": [
+          "f1797019239680573",
+          "f1797019239670291"
+        ],
+        "filed": [],
+        "refused": [
+          {
+            "factId": "f1797019239689643",
+            "contextId": "california",
+            "claim": "In California, an insurer must acknowledge a claim within 15 calendar days after receiving notice of the claim (California Code of Regulations, title 10, section 2695.5(e))."
+          }
+        ],
+        "gap": null,
+        "why": "Found 2 facts on file for Texas; the small model confirmed they answer the question, so nothing was researched.",
+        "phases": [
+          {
+            "label": "Looked in memory",
+            "ms": 0.4
+          },
+          {
+            "label": "Set aside facts from another state",
+            "ms": 0
+          },
+          {
+            "label": "Checked the facts on file",
+            "ms": 760.6
+          },
+          {
+            "label": "Answered from memory",
+            "ms": 0.5
+          }
+        ]
+      },
+      "check": {
+        "agrees": true,
+        "by": "claude-haiku-5-5",
+        "note": "Both answers give the same figure.",
+        "costUsd": 0.000056
+      }
+    },
+    {
+      "n": 7,
+      "without": {
+        "status": "ok",
+        "startMs": 111951.7,
+        "ms": 17282,
+        "costUsd": 0.060252,
+        "searches": 2,
+        "tokens": {
+          "in": 17681,
+          "out": 489
+        },
+        "answer": "Test answer: A Florida insurer must acknowledge a claim within 7 calendar days after it receives notice of the claim, and pay or deny it within 60 days (Florida Statutes Section 627.70131).",
+        "sources": [
+          {
+            "title": "Scripted test source: Florida Statutes Section 627.70131",
+            "url": "https://example.test/fl-stat-627-70131",
+            "domain": "example.test"
+          }
+        ],
+        "sourcesBasis": "cited",
+        "phases": [
+          {
+            "label": "Researched on the web",
+            "ms": 17282
+          }
+        ]
+      },
+      "with": {
+        "status": "ok",
+        "startMs": 64358.7,
+        "ms": 19141.3,
+        "costUsd": 0.065504,
+        "searches": 2,
+        "tokens": {
+          "in": 19562,
+          "out": 638
+        },
+        "answer": "Test answer: A Florida insurer must acknowledge a claim within 7 calendar days after it receives notice of the claim, and pay or deny it within 60 days (Florida Statutes Section 627.70131).",
+        "sources": [
+          {
+            "title": "Scripted test source: Florida Statutes Section 627.70131",
+            "url": "https://example.test/fl-stat-627-70131",
+            "domain": "example.test"
+          }
+        ],
+        "sourcesBasis": "cited",
+        "outcome": "not_reused",
+        "tier": "research",
+        "used": [],
+        "filed": [
+          "f1797019239711149",
+          "f1797019239711337"
+        ],
+        "refused": [
+          {
+            "factId": "f1797019239670291",
+            "contextId": "texas",
+            "claim": "In Texas, an insurer must acknowledge receipt of a claim within 15 days after receiving notice of the claim (Texas Insurance Code Section 542.055)."
+          },
+          {
+            "factId": "f1797019239689643",
+            "contextId": "california",
+            "claim": "In California, an insurer must acknowledge a claim within 15 calendar days after receiving notice of the claim (California Code of Regulations, title 10, section 2695.5(e))."
+          },
+          {
+            "factId": "f1797019239680573",
+            "contextId": "texas",
+            "claim": "In Texas, an insurer must accept or reject a claim within 15 business days after receiving all items, statements and forms it requested (Texas Insurance Code Section 542.056)."
+          }
+        ],
+        "gap": null,
+        "why": "3 facts on file looked similar, but they are about Texas and California, not Florida, so they were set aside and this was researched fresh.",
+        "phases": [
+          {
+            "label": "Looked in memory",
+            "ms": 0.4
+          },
+          {
+            "label": "Set aside facts from another state",
+            "ms": 0
+          },
+          {
+            "label": "Researched on the web",
+            "ms": 19139.5
+          },
+          {
+            "label": "Filed what it learned",
+            "ms": 0.4
+          }
+        ]
+      },
+      "check": null
+    },
+    {
+      "n": 8,
+      "without": {
+        "status": "ok",
+        "startMs": 129233.7,
+        "ms": 19951.9,
+        "costUsd": 0.067092,
+        "searches": 2,
+        "tokens": {
+          "in": 20951,
+          "out": 519
+        },
+        "answer": "Test answer: A Texas insurer must accept or reject a claim within 15 business days after it receives everything it asked for, and pay it within 5 business days after it tells the claimant it accepts the claim (Texas Insurance Code Sections 542.056 and 542.057).",
+        "sources": [
+          {
+            "title": "Scripted test source: Texas Insurance Code Chapter 542",
+            "url": "https://example.test/tx-ins-code-542",
+            "domain": "example.test"
+          }
+        ],
+        "sourcesBasis": "cited",
+        "phases": [
+          {
+            "label": "Researched on the web",
+            "ms": 19951.8
+          }
+        ]
+      },
+      "with": {
+        "status": "ok",
+        "startMs": 83508.5,
+        "ms": 5673.8,
+        "costUsd": 0.010756,
+        "searches": 1,
+        "tokens": {
+          "in": 6381,
+          "out": 235
+        },
+        "answer": "• In Texas, an insurer must accept or reject a claim within 15 business days after receiving all items, statements and forms it requested (Texas Insurance Code Section 542.056).\n\nTest answer: After it accepts a claim, a Texas insurer must pay it within 5 business days (Texas Insurance Code Section 542.057).",
+        "sources": [
+          {
+            "title": "Scripted test source: Texas Insurance Code Section 542.056",
+            "url": "https://example.test/tx-ins-code-542-056",
+            "domain": "example.test"
+          },
+          {
+            "title": "Scripted test source: Texas Insurance Code Section 542.057",
+            "url": "https://example.test/tx-ins-code-542-057",
+            "domain": "example.test"
+          }
+        ],
+        "sourcesBasis": "memory",
+        "outcome": "half_on_file",
+        "tier": "gap-fill",
+        "used": [
+          "f1797019239680573"
+        ],
+        "filed": [
+          "f1797019239722280"
+        ],
+        "refused": [
+          {
+            "factId": "f1797019239711337",
+            "contextId": "florida",
+            "claim": "In Florida, an insurer must pay or deny a claim within 60 days after receiving notice of the claim (Florida Statutes Section 627.70131)."
+          },
+          {
+            "factId": "f1797019239711149",
+            "contextId": "florida",
+            "claim": "In Florida, an insurer must acknowledge a claim within 7 calendar days after receiving notice of the claim (Florida Statutes Section 627.70131)."
+          },
+          {
+            "factId": "f1797019239689643",
+            "contextId": "california",
+            "claim": "In California, an insurer must acknowledge a claim within 15 calendar days after receiving notice of the claim (California Code of Regulations, title 10, section 2695.5(e))."
+          }
+        ],
+        "gap": {
+          "had": "In Texas, an insurer must accept or reject a claim within 15 business days after receiving all items, statements and forms it requested (Texas Insurance Code Section 542.056).",
+          "missing": "Test answer: After it accepts a claim, a Texas insurer must pay it within 5 business days (Texas Insurance Code Section 542.057).",
+          "how": "web",
+          "sourcesBasis": "cited"
+        },
+        "why": "Memory had part of the answer for Texas; only the missing piece was looked up on the web (1 search).",
+        "phases": [
+          {
+            "label": "Looked in memory",
+            "ms": 0.4
+          },
+          {
+            "label": "Set aside facts from another state",
+            "ms": 0
+          },
+          {
+            "label": "Checked the facts on file",
+            "ms": 656.3
+          },
+          {
+            "label": "Filled in only the missing piece",
+            "ms": 5016.2
+          },
+          {
+            "label": "Filed what it learned",
+            "ms": 0.4
+          }
+        ]
+      },
+      "check": {
+        "agrees": true,
+        "by": "claude-haiku-5-5",
+        "note": "Both answers give the same figure.",
+        "costUsd": 0.000057
+      }
+    },
+    {
+      "n": 9,
+      "without": {
+        "status": "ok",
+        "startMs": 149185.7,
+        "ms": 23842.9,
+        "costUsd": 0.087958,
+        "searches": 3,
+        "tokens": {
+          "in": 26139,
+          "out": 568
+        },
+        "answer": "Test answer: A New York insurer must accept or reject a claim within 15 business days after it receives proof of loss, and must acknowledge a claim within 15 business days of notice (11 NYCRR 216.6 and 216.4).",
+        "sources": [
+          {
+            "title": "Scripted test source: New York Regulation 64, 11 NYCRR Part 216",
+            "url": "https://example.test/ny-11-nycrr-216",
+            "domain": "example.test"
+          }
+        ],
+        "sourcesBasis": "cited",
+        "phases": [
+          {
+            "label": "Researched on the web",
+            "ms": 23842.9
+          }
+        ]
+      },
+      "with": {
+        "status": "ok",
+        "startMs": 89186.8,
+        "ms": 22916.4,
+        "costUsd": 0.087064,
+        "searches": 3,
+        "tokens": {
+          "in": 25352,
+          "out": 636
+        },
+        "answer": "Test answer: A New York insurer must accept or reject a claim within 15 business days after it receives proof of loss, and must acknowledge a claim within 15 business days of notice (11 NYCRR 216.6 and 216.4).",
+        "sources": [
+          {
+            "title": "Scripted test source: New York Regulation 64, 11 NYCRR Part 216",
+            "url": "https://example.test/ny-11-nycrr-216",
             "domain": "example.test"
           }
         ],
@@ -821,7 +879,8 @@
         "tier": "research",
         "used": [],
         "filed": [
-          "f1796984919300821"
+          "f1797019239729773",
+          "f1797019239729528"
         ],
         "refused": [],
         "gap": null,
@@ -829,11 +888,11 @@
         "phases": [
           {
             "label": "Skipped memory: the question asks for the latest",
-            "ms": 0.2
+            "ms": 0.3
           },
           {
             "label": "Researched on the web",
-            "ms": 27263.1
+            "ms": 22915.2
           },
           {
             "label": "Filed what it learned",
@@ -847,19 +906,19 @@
       "n": 10,
       "without": {
         "status": "ok",
-        "startMs": 162261.6,
-        "ms": 11840.4,
-        "costUsd": 0.037128,
+        "startMs": 173029,
+        "ms": 12516.4,
+        "costUsd": 0.038662,
         "searches": 1,
         "tokens": {
-          "in": 12139,
-          "out": 285
+          "in": 12816,
+          "out": 303
         },
-        "answer": "Test answer: Publix is based in Lakeland, Florida.",
+        "answer": "Test answer: The deadline is 15 calendar days after the insurer receives notice of the claim (California Code of Regulations, title 10, section 2695.5(e)).",
         "sources": [
           {
-            "title": "Scripted test source: Publix corporate information",
-            "url": "https://example.test/publix-corporate",
+            "title": "Scripted test source: California Code of Regulations, title 10, section 2695.5",
+            "url": "https://example.test/ca-10-ccr-2695-5",
             "domain": "example.test"
           }
         ],
@@ -867,25 +926,25 @@
         "phases": [
           {
             "label": "Researched on the web",
-            "ms": 11840.4
+            "ms": 12516.3
           }
         ]
       },
       "with": {
         "status": "ok",
-        "startMs": 111933,
-        "ms": 713.4,
-        "costUsd": 0.000041,
+        "startMs": 112108.3,
+        "ms": 610.4,
+        "costUsd": 0.000042,
         "searches": 0,
         "tokens": {
-          "in": 334,
+          "in": 342,
           "out": 16
         },
-        "answer": "• Publix Super Markets is headquartered in Lakeland, Florida.",
+        "answer": "• In California, an insurer must acknowledge a claim within 15 calendar days after receiving notice of the claim (California Code of Regulations, title 10, section 2695.5(e)).",
         "sources": [
           {
-            "title": "Scripted test source: Publix corporate information",
-            "url": "https://example.test/publix-corporate",
+            "title": "Scripted test source: California Code of Regulations, title 10, section 2695.5",
+            "url": "https://example.test/ca-10-ccr-2695-5",
             "domain": "example.test"
           }
         ],
@@ -893,20 +952,60 @@
         "outcome": "on_file",
         "tier": "gate",
         "used": [
-          "f1796984919257854"
+          "f1797019239689643"
         ],
         "filed": [],
-        "refused": [],
+        "refused": [
+          {
+            "factId": "f1797019239670291",
+            "contextId": "texas",
+            "claim": "In Texas, an insurer must acknowledge receipt of a claim within 15 days after receiving notice of the claim (Texas Insurance Code Section 542.055)."
+          },
+          {
+            "factId": "f1797019239711149",
+            "contextId": "florida",
+            "claim": "In Florida, an insurer must acknowledge a claim within 7 calendar days after receiving notice of the claim (Florida Statutes Section 627.70131)."
+          },
+          {
+            "factId": "f1797019239729528",
+            "contextId": "new_york",
+            "claim": "In New York, an insurer must acknowledge a claim within 15 business days after receiving notice of the claim (11 NYCRR 216.4)."
+          },
+          {
+            "factId": "f1797019239711337",
+            "contextId": "florida",
+            "claim": "In Florida, an insurer must pay or deny a claim within 60 days after receiving notice of the claim (Florida Statutes Section 627.70131)."
+          },
+          {
+            "factId": "f1797019239722280",
+            "contextId": "texas",
+            "claim": "In Texas, an insurer must pay a claim within 5 business days after notifying the claimant that it accepts the claim (Texas Insurance Code Section 542.057)."
+          },
+          {
+            "factId": "f1797019239680573",
+            "contextId": "texas",
+            "claim": "In Texas, an insurer must accept or reject a claim within 15 business days after receiving all items, statements and forms it requested (Texas Insurance Code Section 542.056)."
+          },
+          {
+            "factId": "f1797019239729773",
+            "contextId": "new_york",
+            "claim": "In New York, an insurer must accept or reject a claim within 15 business days after receiving proof of loss (11 NYCRR 216.6)."
+          }
+        ],
         "gap": null,
-        "why": "Found 1 fact on file for Publix; the small model confirmed it answers the question, so nothing was researched.",
+        "why": "Found 1 fact on file for California; the small model confirmed it answers the question, so nothing was researched.",
         "phases": [
           {
             "label": "Looked in memory",
             "ms": 0.3
           },
           {
+            "label": "Set aside facts from another state",
+            "ms": 0
+          },
+          {
             "label": "Checked the facts on file",
-            "ms": 712.4
+            "ms": 609.3
           },
           {
             "label": "Answered from memory",
@@ -918,26 +1017,26 @@
         "agrees": true,
         "by": "claude-haiku-5-5",
         "note": "Both answers give the same figure.",
-        "costUsd": 0.000043
+        "costUsd": 0.00005
       }
     },
     {
       "n": 11,
       "without": {
         "status": "ok",
-        "startMs": 174102,
-        "ms": 11963.3,
-        "costUsd": 0.037596,
+        "startMs": 185546.5,
+        "ms": 12228.1,
+        "costUsd": 0.038188,
         "searches": 1,
         "tokens": {
-          "in": 12363,
-          "out": 287
+          "in": 12624,
+          "out": 294
         },
-        "answer": "Test answer: Bechtel was founded in 1898.",
+        "answer": "Test answer: A Texas insurer must pay a claim within 5 business days after it tells the claimant it accepts the claim (Texas Insurance Code Section 542.057).",
         "sources": [
           {
-            "title": "Scripted test source: Bechtel history",
-            "url": "https://example.test/bechtel-history",
+            "title": "Scripted test source: Texas Insurance Code Section 542.057",
+            "url": "https://example.test/tx-ins-code-542-057",
             "domain": "example.test"
           }
         ],
@@ -945,25 +1044,25 @@
         "phases": [
           {
             "label": "Researched on the web",
-            "ms": 11963.3
+            "ms": 12227.9
           }
         ]
       },
       "with": {
         "status": "ok",
-        "startMs": 112651.1,
-        "ms": 631.4,
-        "costUsd": 0.000043,
+        "startMs": 112723.4,
+        "ms": 802.8,
+        "costUsd": 0.000053,
         "searches": 0,
         "tokens": {
-          "in": 350,
+          "in": 448,
           "out": 16
         },
-        "answer": "• Bechtel was founded in 1898.",
+        "answer": "• In Texas, an insurer must pay a claim within 5 business days after notifying the claimant that it accepts the claim (Texas Insurance Code Section 542.057).",
         "sources": [
           {
-            "title": "Scripted test source: Bechtel history",
-            "url": "https://example.test/bechtel-history",
+            "title": "Scripted test source: Texas Insurance Code Section 542.057",
+            "url": "https://example.test/tx-ins-code-542-057",
             "domain": "example.test"
           }
         ],
@@ -971,20 +1070,50 @@
         "outcome": "on_file",
         "tier": "gate",
         "used": [
-          "f1796984919294194"
+          "f1797019239722280"
         ],
         "filed": [],
-        "refused": [],
+        "refused": [
+          {
+            "factId": "f1797019239729773",
+            "contextId": "new_york",
+            "claim": "In New York, an insurer must accept or reject a claim within 15 business days after receiving proof of loss (11 NYCRR 216.6)."
+          },
+          {
+            "factId": "f1797019239711337",
+            "contextId": "florida",
+            "claim": "In Florida, an insurer must pay or deny a claim within 60 days after receiving notice of the claim (Florida Statutes Section 627.70131)."
+          },
+          {
+            "factId": "f1797019239729528",
+            "contextId": "new_york",
+            "claim": "In New York, an insurer must acknowledge a claim within 15 business days after receiving notice of the claim (11 NYCRR 216.4)."
+          },
+          {
+            "factId": "f1797019239689643",
+            "contextId": "california",
+            "claim": "In California, an insurer must acknowledge a claim within 15 calendar days after receiving notice of the claim (California Code of Regulations, title 10, section 2695.5(e))."
+          },
+          {
+            "factId": "f1797019239711149",
+            "contextId": "florida",
+            "claim": "In Florida, an insurer must acknowledge a claim within 7 calendar days after receiving notice of the claim (Florida Statutes Section 627.70131)."
+          }
+        ],
         "gap": null,
-        "why": "Found 1 fact on file for Bechtel; the small model confirmed it answers the question, so nothing was researched.",
+        "why": "Found 1 fact on file for Texas; the small model confirmed it answers the question, so nothing was researched.",
         "phases": [
           {
             "label": "Looked in memory",
-            "ms": 0.3
+            "ms": 0.4
+          },
+          {
+            "label": "Set aside facts from another state",
+            "ms": 0
           },
           {
             "label": "Checked the facts on file",
-            "ms": 630.3
+            "ms": 801.3
           },
           {
             "label": "Answered from memory",
@@ -996,26 +1125,26 @@
         "agrees": true,
         "by": "claude-haiku-5-5",
         "note": "Both answers give the same figure.",
-        "costUsd": 0.000042
+        "costUsd": 0.00005
       }
     },
     {
       "n": 12,
       "without": {
         "status": "ok",
-        "startMs": 186065.5,
-        "ms": 17098.2,
-        "costUsd": 0.059836,
+        "startMs": 197774.8,
+        "ms": 17882.2,
+        "costUsd": 0.061614,
         "searches": 2,
         "tokens": {
-          "in": 17798,
-          "out": 424
+          "in": 18582,
+          "out": 445
         },
-        "answer": "Test answer: In-N-Out Burger operates more than 400 restaurants in the western United States.",
+        "answer": "Test answer: Ohio requires at least $25,000 for bodily injury to one person, $50,000 for bodily injury to two or more people in one accident and $25,000 for property damage (Ohio Revised Code Section 4509.51).",
         "sources": [
           {
-            "title": "Scripted test source: In-N-Out locations",
-            "url": "https://example.test/in-n-out-locations",
+            "title": "Scripted test source: Ohio Revised Code Section 4509.51",
+            "url": "https://example.test/oh-rc-4509-51",
             "domain": "example.test"
           }
         ],
@@ -1023,25 +1152,25 @@
         "phases": [
           {
             "label": "Researched on the web",
-            "ms": 17098.2
+            "ms": 17882
           }
         ]
       },
       "with": {
         "status": "ok",
-        "startMs": 113286.8,
-        "ms": 17405.3,
-        "costUsd": 0.06136,
+        "startMs": 113531.3,
+        "ms": 19687.2,
+        "costUsd": 0.066642,
         "searches": 2,
         "tokens": {
-          "in": 18145,
-          "out": 507
+          "in": 20426,
+          "out": 579
         },
-        "answer": "Test answer: In-N-Out Burger operates more than 400 restaurants in the western United States.",
+        "answer": "Test answer: Ohio requires at least $25,000 for bodily injury to one person, $50,000 for bodily injury to two or more people in one accident and $25,000 for property damage (Ohio Revised Code Section 4509.51).",
         "sources": [
           {
-            "title": "Scripted test source: In-N-Out locations",
-            "url": "https://example.test/in-n-out-locations",
+            "title": "Scripted test source: Ohio Revised Code Section 4509.51",
+            "url": "https://example.test/oh-rc-4509-51",
             "domain": "example.test"
           }
         ],
@@ -1050,19 +1179,19 @@
         "tier": "research",
         "used": [],
         "filed": [
-          "f179698491932011"
+          "f1797019239752190"
         ],
         "refused": [],
         "gap": null,
-        "why": "Nothing on file for In-N-Out Burger yet, so it was researched on the web.",
+        "why": "Nothing on file for Ohio yet, so it was researched on the web.",
         "phases": [
           {
             "label": "Looked in memory",
-            "ms": 0.4
+            "ms": 0.7
           },
           {
             "label": "Researched on the web",
-            "ms": 17404.2
+            "ms": 19685.4
           },
           {
             "label": "Filed what it learned",
@@ -1075,12 +1204,12 @@
   ],
   "facts": [
     {
-      "id": "f179698491925057",
-      "contextId": "cargill",
-      "claim": "Cargill has about 160,000 employees in 70 countries.",
+      "id": "f1797019239670291",
+      "contextId": "texas",
+      "claim": "In Texas, an insurer must acknowledge receipt of a claim within 15 days after receiving notice of the claim (Texas Insurance Code Section 542.055).",
       "source": {
-        "title": "Scripted test source: Cargill company overview",
-        "url": "https://example.test/cargill-about",
+        "title": "Scripted test source: Texas Insurance Code Section 542.055",
+        "url": "https://example.test/tx-ins-code-542-055",
         "domain": "example.test",
         "kind": "web",
         "basis": "cited"
@@ -1088,17 +1217,20 @@
       "filedAtStep": 1,
       "usedAtSteps": [
         3,
-        5
+        5,
+        6
       ],
-      "links": []
+      "links": [
+        "f1797019239680573"
+      ]
     },
     {
-      "id": "f1796984919257854",
-      "contextId": "publix",
-      "claim": "Publix Super Markets is headquartered in Lakeland, Florida.",
+      "id": "f1797019239680573",
+      "contextId": "texas",
+      "claim": "In Texas, an insurer must accept or reject a claim within 15 business days after receiving all items, statements and forms it requested (Texas Insurance Code Section 542.056).",
       "source": {
-        "title": "Scripted test source: Publix corporate information",
-        "url": "https://example.test/publix-corporate",
+        "title": "Scripted test source: Texas Insurance Code Section 542.056",
+        "url": "https://example.test/tx-ins-code-542-056",
         "domain": "example.test",
         "kind": "web",
         "basis": "cited"
@@ -1106,94 +1238,70 @@
       "filedAtStep": 2,
       "usedAtSteps": [
         6,
+        8
+      ],
+      "links": [
+        "f1797019239670291"
+      ]
+    },
+    {
+      "id": "f1797019239689643",
+      "contextId": "california",
+      "claim": "In California, an insurer must acknowledge a claim within 15 calendar days after receiving notice of the claim (California Code of Regulations, title 10, section 2695.5(e)).",
+      "source": {
+        "title": "Scripted test source: California Code of Regulations, title 10, section 2695.5",
+        "url": "https://example.test/ca-10-ccr-2695-5",
+        "domain": "example.test",
+        "kind": "web",
+        "basis": "cited"
+      },
+      "filedAtStep": 4,
+      "usedAtSteps": [
         10
       ],
-      "links": [
-        "f1796984919265417"
-      ]
+      "links": []
     },
     {
-      "id": "f1796984919265417",
-      "contextId": "publix",
-      "claim": "Publix has about 255,000 employees.",
+      "id": "f1797019239711149",
+      "contextId": "florida",
+      "claim": "In Florida, an insurer must acknowledge a claim within 7 calendar days after receiving notice of the claim (Florida Statutes Section 627.70131).",
       "source": {
-        "title": "Scripted test source: Publix facts and figures",
-        "url": "https://example.test/publix-facts",
+        "title": "Scripted test source: Florida Statutes Section 627.70131",
+        "url": "https://example.test/fl-stat-627-70131",
         "domain": "example.test",
         "kind": "web",
         "basis": "cited"
       },
-      "filedAtStep": 4,
-      "usedAtSteps": [
-        6
-      ],
-      "links": [
-        "f1796984919266666",
-        "f1796984919257854"
-      ]
-    },
-    {
-      "id": "f1796984919266666",
-      "contextId": "publix",
-      "claim": "Publix is employee-owned.",
-      "source": {
-        "title": "Scripted test source: Publix facts and figures",
-        "url": "https://example.test/publix-facts",
-        "domain": "example.test",
-        "kind": "web",
-        "basis": "cited"
-      },
-      "filedAtStep": 4,
+      "filedAtStep": 7,
       "usedAtSteps": [],
       "links": [
-        "f1796984919265417"
+        "f1797019239711337"
       ]
     },
     {
-      "id": "f1796984919286179",
-      "contextId": "bechtel",
-      "claim": "Bechtel is a privately owned engineering, construction and project management company.",
+      "id": "f1797019239711337",
+      "contextId": "florida",
+      "claim": "In Florida, an insurer must pay or deny a claim within 60 days after receiving notice of the claim (Florida Statutes Section 627.70131).",
       "source": {
-        "title": "Scripted test source: About Bechtel",
-        "url": "https://example.test/bechtel-about",
+        "title": "Scripted test source: Florida Statutes Section 627.70131",
+        "url": "https://example.test/fl-stat-627-70131",
         "domain": "example.test",
         "kind": "web",
         "basis": "cited"
       },
       "filedAtStep": 7,
-      "usedAtSteps": [
-        8
-      ],
+      "usedAtSteps": [],
       "links": [
-        "f1796984919286416"
+        "f1797019239711149"
       ]
     },
     {
-      "id": "f1796984919286416",
-      "contextId": "bechtel",
-      "claim": "Bechtel builds infrastructure, energy, mining and government projects.",
+      "id": "f1797019239722280",
+      "contextId": "texas",
+      "claim": "In Texas, an insurer must pay a claim within 5 business days after notifying the claimant that it accepts the claim (Texas Insurance Code Section 542.057).",
       "source": {
-        "title": "Scripted test source: About Bechtel",
-        "url": "https://example.test/bechtel-about",
-        "domain": "example.test",
-        "kind": "web",
-        "basis": "cited"
-      },
-      "filedAtStep": 7,
-      "usedAtSteps": [
-        8
-      ],
-      "links": [
-        "f1796984919286179"
-      ]
-    },
-    {
-      "id": "f1796984919294194",
-      "contextId": "bechtel",
-      "claim": "Bechtel was founded in 1898.",
-      "source": {
-        "title": "Scripted test source: Bechtel history",
-        "url": "https://example.test/bechtel-history",
+        "title": "Scripted test source: Texas Insurance Code Section 542.057",
+        "url": "https://example.test/tx-ins-code-542-057",
         "domain": "example.test",
         "kind": "web",
         "basis": "cited"
@@ -1206,27 +1314,46 @@
       "how": "web"
     },
     {
-      "id": "f1796984919300821",
-      "contextId": "cargill",
-      "claim": "Cargill reported revenue of about $154 billion for fiscal year 2025.",
+      "id": "f1797019239729773",
+      "contextId": "new_york",
+      "claim": "In New York, an insurer must accept or reject a claim within 15 business days after receiving proof of loss (11 NYCRR 216.6).",
       "source": {
-        "title": "Scripted test source: Cargill annual report",
-        "url": "https://example.test/cargill-annual-report",
+        "title": "Scripted test source: New York Regulation 64, 11 NYCRR Part 216",
+        "url": "https://example.test/ny-11-nycrr-216",
         "domain": "example.test",
         "kind": "web",
         "basis": "cited"
       },
       "filedAtStep": 9,
       "usedAtSteps": [],
-      "links": []
+      "links": [
+        "f1797019239729528"
+      ]
     },
     {
-      "id": "f179698491932011",
-      "contextId": "in_n_out",
-      "claim": "In-N-Out Burger operates more than 400 restaurants in the western United States.",
+      "id": "f1797019239729528",
+      "contextId": "new_york",
+      "claim": "In New York, an insurer must acknowledge a claim within 15 business days after receiving notice of the claim (11 NYCRR 216.4).",
       "source": {
-        "title": "Scripted test source: In-N-Out locations",
-        "url": "https://example.test/in-n-out-locations",
+        "title": "Scripted test source: New York Regulation 64, 11 NYCRR Part 216",
+        "url": "https://example.test/ny-11-nycrr-216",
+        "domain": "example.test",
+        "kind": "web",
+        "basis": "cited"
+      },
+      "filedAtStep": 9,
+      "usedAtSteps": [],
+      "links": [
+        "f1797019239729773"
+      ]
+    },
+    {
+      "id": "f1797019239752190",
+      "contextId": "ohio",
+      "claim": "In Ohio, the minimum auto liability limits are $25,000 for bodily injury to one person, $50,000 for bodily injury to two or more people in one accident and $25,000 for property damage (Ohio Revised Code Section 4509.51).",
+      "source": {
+        "title": "Scripted test source: Ohio Revised Code Section 4509.51",
+        "url": "https://example.test/oh-rc-4509-51",
         "domain": "example.test",
         "kind": "web",
         "basis": "returned"
@@ -1238,24 +1365,24 @@
   ],
   "totals": {
     "without": {
-      "costUsd": 0.703616,
-      "ms": 203154.4,
+      "costUsd": 0.731158,
+      "ms": 215653.4,
       "answered": 12
     },
     "with": {
-      "costUsd": 0.426121,
-      "ms": 130649.4,
+      "costUsd": 0.442148,
+      "ms": 133169.3,
       "answered": 12,
       "onFile": 5,
       "halfOnFile": 1,
-      "wentOut": 4,
-      "notReused": 1,
+      "wentOut": 3,
+      "notReused": 2,
       "freshOnly": 1,
       "exactRepeats": 1,
       "gateMatches": 4
     },
-    "cheaperPct": 39.4,
-    "fasterPct": 35.7,
+    "cheaperPct": 39.5,
+    "fasterPct": 38.2,
     "memoryAnswersChecked": 6,
     "memoryAnswersAgreed": 6,
     "factsReusedAcrossContexts": 0,
@@ -1278,12 +1405,12 @@
         11,
         12
       ],
-      "withoutUsd": 0.703616,
-      "withUsd": 0.426121,
-      "withoutMs": 203154.4,
-      "withMs": 130649.4,
-      "cheaperPct": 39.4,
-      "fasterPct": 35.7
+      "withoutUsd": 0.731158,
+      "withUsd": 0.442148,
+      "withoutMs": 215653.4,
+      "withMs": 133169.3,
+      "cheaperPct": 39.5,
+      "fasterPct": 38.2
     }
   }
 }

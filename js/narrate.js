@@ -1,0 +1,416 @@
+// Pure: everything the run dashboard says and counts, worked out from the run
+// file (demo/CONTRACT.md) through model.js. No DOM. Every sentence is a
+// template filled with the step's own state, facts and numbers; nothing here
+// is canned text that could disagree with the data.
+import { stateAt, allowedCount, comparisonOf } from './model.js';
+import { plural, listWords } from './format.js';
+import { abbrOf, nameOf } from './states.js';
+
+const isNum = (x) => typeof x === 'number' && Number.isFinite(x);
+const num = (x) => (isNum(x) ? x : 0);
+const sum = (xs) => xs.reduce((a, b) => a + b, 0);
+
+// ---- Number formats used on the dashboard -----------------------------------------
+
+// $0.289 (three places), and four when the amount is under a cent but not zero.
+export function money(x) {
+  if (!isNum(x)) return '—';
+  const sign = x < 0 ? '-' : '';
+  const a = Math.abs(x);
+  if (a === 0) return '$0.000';
+  if (a < 0.0005) return sign + '$' + a.toFixed(5);
+  if (a < 0.01) return sign + '$' + a.toFixed(4);
+  return sign + '$' + a.toFixed(3);
+}
+// A metric tile: three places, so the numeral keeps its width.
+export function moneyTile(x) {
+  if (!isNum(x)) return '—';
+  const a = Math.abs(x);
+  if (a > 0 && a < 0.001) return (x < 0 ? '-' : '') + '<$0.001';
+  return (x < 0 ? '-' : '') + '$' + a.toFixed(3);
+}
+// A ledger cell: three places, and "<$0.001" for a paid amount under a tenth of a cent.
+export function cellMoney(x) {
+  if (!isNum(x)) return '—';
+  if (x > 0 && x < 0.001) return '<$0.001';
+  return '$' + x.toFixed(3);
+}
+// 1:42.3 on an agent clock
+export function clock(ms) {
+  const t = Math.max(0, num(ms)) / 1000;
+  const m = Math.floor(t / 60);
+  const s = t - m * 60;
+  return m + ':' + (s < 10 ? '0' : '') + s.toFixed(1);
+}
+// 18.8s in a ledger cell; under 0.1 s reads 0.0s
+export function cellSecs(ms) {
+  return isNum(ms) ? (ms / 1000).toFixed(1) + 's' : '—';
+}
+// In a sentence: "0.8 s", "under 0.1 s"
+export function secsWords(ms) {
+  if (!isNum(ms)) return 'no recorded time';
+  return ms < 50 ? 'under 0.1 s' : (ms / 1000).toFixed(1) + ' s';
+}
+export function moneyWords(x) {
+  if (!isNum(x)) return 'no recorded cost';
+  if (x === 0) return 'no cost';
+  return money(x);
+}
+export function pctWhole(x) {
+  return isNum(x) ? Math.round(Math.abs(x)) + '%' : '—';
+}
+
+// ---- Step lookups --------------------------------------------------------------------
+
+export function question(model, n) {
+  return model.questions.find((q) => q.n === n) || null;
+}
+export function stateLabel(model, id) {
+  if (!id || id === 'unlisted') return null;
+  return nameOf(id, model.run.contexts) || id;
+}
+export function itemOf(model, agent, n) {
+  return model.lanes[agent].items.find((i) => i.n === n) || null;
+}
+function refusedOwners(model, refused) {
+  const ids = [...new Set((refused || []).map((r) => r.contextId).filter(Boolean))];
+  return ids.map((id) => stateLabel(model, id) || 'another state');
+}
+
+// Kinds of With Habitat step, in the page's own words. Order matters: a fresh
+// skip is never shown as a wrong-state moment, even if the filter listed
+// lookalikes, because the brain was skipped on purpose.
+export function kindOf(half) {
+  if (!half || !half.outcome) return 'none';
+  const o = half.outcome;
+  const refused = Array.isArray(half.refused) && half.refused.length > 0;
+  if (o === 'fresh_only') return 'fresh';
+  if (o === 'not_reused') return 'wrong';
+  if (o === 'went_out') return refused ? 'wrong' : 'web';
+  if (o === 'half_on_file') return 'half';
+  if (o === 'on_file') return half.tier === 'exact' ? 'exact' : 'memory';
+  return 'web';
+}
+
+// One recorded step becomes one brain.play(event) for each agent (SPEC-B 6).
+export function brainEvent(model, n, agent, playMs) {
+  const q = question(model, n);
+  const it = itemOf(model, agent, n);
+  if (!q || !it || !it.reached || !it.half) return null;
+  const half = it.half;
+  const stateId = q.contextId && q.contextId !== 'unlisted' ? q.contextId : null;
+  const base = { agent, stateId, n, factIds: [], setAsideIds: [], learnedIds: [], durationMs: playMs };
+  if (agent === 'without') {
+    const fresh = (itemOf(model, 'with', n) || {}).outcomeKey === 'fresh_only';
+    return { ...base, type: fresh ? 'fresh' : 'web', viaWeb: num(half.searches) > 0 };
+  }
+  const k = kindOf(half);
+  const used = Array.isArray(half.used) ? half.used.filter((id) => model.factById.has(id)) : [];
+  const learned = Array.isArray(half.filed) ? half.filed.filter((id) => model.factById.has(id)) : [];
+  const setAside = k === 'fresh' ? [] : (half.refused || []).map((r) => r.factId).filter((id) => model.factById.has(id));
+  const ev = { ...base, factIds: used, learnedIds: learned, setAsideIds: setAside, viaWeb: num(half.searches) > 0 };
+  if (k === 'exact' || k === 'memory') ev.type = used.length >= 2 ? 'assembled' : 'memory';
+  else if (k === 'half') { ev.type = 'partial'; ev.gap = half.gap && half.gap.how === 'model' ? 'model' : 'web'; }
+  else if (k === 'wrong') ev.type = 'wrong_state';
+  else if (k === 'fresh') ev.type = 'fresh';
+  else ev.type = 'web';
+  return ev;
+}
+
+// ---- The now line: one plain sentence per event --------------------------------------
+
+// What With Habitat is doing on question n, as one sentence. tone: the hue of the moment.
+export function withSentence(model, n) {
+  const it = itemOf(model, 'with', n);
+  const q = question(model, n);
+  if (!it || !it.reached || !q) return null;
+  const h = it.half;
+  const state = stateLabel(model, q.contextId);
+  const k = kindOf(h);
+  const filed = Array.isArray(h.filed) ? h.filed.length : 0;
+  const noSearch = num(h.searches) <= 0;
+  const how = noSearch ? 'answers it with the research model' : 'researches it once';
+  if (h.status !== 'ok') return { text: 'With Habitat could not answer question ' + n + '.', tone: 'plain', k };
+  if (k === 'web') {
+    if (!state) return { text: 'Question ' + n + ' names no state, so Habitat does not use the brain and ' + how.replace('answers it', 'answers').replace('researches it once', 'researches it') + '.', tone: 'web', k };
+    return { text: 'Nothing on file for ' + state + ' yet. Habitat ' + how + (filed ? ' and files ' + filed + ' ' + plural(filed, 'fact', 'facts') : '') + '.', tone: 'web', k };
+  }
+  if (k === 'exact') {
+    return {
+      text: h.exactWording === false
+        ? 'Asked before with the same key words. Answered from the brain with no model call.'
+        : 'Asked before in exactly these words. Answered from the brain with no model call.',
+      tone: 'brain', k,
+    };
+  }
+  if (k === 'memory') {
+    const used = (h.used || []).length;
+    return {
+      text: 'Asked differently, same rule. Habitat answers from the brain' + (used >= 2 ? ', from ' + used + ' facts,' : '') + ' in ' + secsWords(h.ms) + ' for ' + moneyWords(h.costUsd) + '.',
+      tone: 'brain', k,
+    };
+  }
+  if (k === 'half') {
+    const had = (h.used || []).length;
+    const rest = h.gap && h.gap.how === 'model' ? 'has the small model write only the missing piece' : 'only researches the missing piece';
+    return { text: 'Half was on file. Habitat reuses ' + had + ' ' + (state ? state + ' ' : '') + plural(had, 'fact', 'facts') + ' and ' + rest + '.', tone: 'half', k };
+  }
+  if (k === 'wrong') {
+    const owners = refusedOwners(model, h.refused);
+    const count = (h.refused || []).length;
+    const rule = listWords(owners) + ' ' + plural(count, 'rule matches', 'rules match');
+    const what = owners.length ? (count === 1 ? 'A ' + rule : rule.charAt(0).toUpperCase() + rule.slice(1)) : 'A rule from another state matches';
+    const where = state || 'the state asked';
+    return { text: 'Question ' + n + ' asks about ' + where + '. ' + what + ' the words. Habitat sets ' + plural(count, 'it', 'them') + ' aside and researches ' + where + '.', tone: 'warn', k };
+  }
+  if (k === 'fresh') return { text: 'This asks for the latest, so Habitat skips the brain on purpose and researches it fresh.', tone: 'web', k };
+  return null;
+}
+
+export function withoutSentence(model, n, searchesSoFar) {
+  const it = itemOf(model, 'without', n);
+  if (!it || !it.reached) return null;
+  const k = num(it.half.searches);
+  const state = stateLabel(model, (question(model, n) || {}).contextId);
+  if (k <= 0) return { text: 'Without Habitat answers question ' + n + ' with the research model again. No memory, every time.', tone: 'web' };
+  return {
+    text: 'Without Habitat searches the web again' + (state ? ' for ' + state : '') + ': ' + k + ' ' + plural(k, 'search', 'searches') + ' on this question, ' + searchesSoFar + ' so far.',
+    tone: 'web',
+  };
+}
+
+export function capSentence(model, agent, stopAfterN, capUsd) {
+  const name = agent === 'with' ? 'With Habitat' : 'Without Habitat';
+  const next = stopAfterN + 1;
+  return { text: name + ' stopped at question ' + next + ': that answer would pass the $' + Number(capUsd).toFixed(2) + ' cap.', tone: 'warn' };
+}
+
+// The last sentence. Says plainly when With Habitat cost more.
+export function endSentence(model, capUsd) {
+  const cmp = comparisonOf(model);
+  const t = model.run.totals;
+  const all = cmp.all;
+  const w = all ? t.with.costUsd : cmp.withUsd;
+  const wo = all ? t.without.costUsd : cmp.withoutUsd;
+  const cheaper = all ? t.cheaperPct : cmp.cheaperPct;
+  const faster = all ? t.fasterPct : cmp.fasterPct;
+  const scope = all ? '' : ' On the ' + cmp.n + ' ' + plural(cmp.n, 'question', 'questions') + ' both answered.';
+  const stops = ['without', 'with'].map((a) => ({ a, ...allowedCount(model.lanes[a], capUsd) }));
+  if (stops.some((s) => s.byAppliedCap)) {
+    const said = (s) => (s.a === 'with' ? 'With Habitat' : 'Without Habitat') + (s.byAppliedCap ? ' stopped after ' + (s.allowed ? 'Q' + model.lanes[s.a].items[s.allowed - 1].n : 'no questions') : ' finished all ' + model.questions.length);
+    return { text: 'Done, under a $' + Number(capUsd).toFixed(2) + ' cap: ' + said(stops[0]) + ', ' + said(stops[1]) + '.', tone: 'warn' };
+  }
+  if (!isNum(cheaper)) return { text: 'Done. There is no figure to compare.', tone: 'plain' };
+  if (cheaper < 0) {
+    return { text: 'Done. With Habitat spent ' + money(w) + ', more than Without at ' + money(wo) + '.' + scope, tone: 'plain' };
+  }
+  const fast = isNum(faster) ? (faster >= 0 ? ', ' + pctWhole(faster) + ' faster' : ', ' + pctWhole(faster) + ' slower') : '';
+  return { text: 'Done. With Habitat spent ' + money(w) + ', Without spent ' + money(wo) + '. ' + pctWhole(cheaper) + ' less' + fast + '.' + scope, tone: 'brain' };
+}
+
+// ---- Agent panels ---------------------------------------------------------------------
+
+// Web searches so far: only steps with searches > 0 count (CONTRACT R2).
+export function searchesSoFar(lane, doneCount, includeCurrent) {
+  const upto = includeCurrent ? doneCount + 1 : doneCount;
+  return sum(lane.items.slice(0, upto).filter((i) => i.reached).map((i) => num(i.half && i.half.searches)));
+}
+
+// The chip and the words under the stats for one agent at one moment.
+export function agentStatus(model, agent, st) {
+  const lane = model.lanes[agent];
+  if (st.phase === 'waiting') return { chip: 'Idle', tone: '', words: agent === 'with' ? 'Asks the brain first. Researches only what is missing.' : 'Researches every question on the web. Keeps nothing.' };
+  if (st.phase === 'capped') {
+    return st.stopKind === 'applied'
+      ? { chip: 'Stopped by the cap', tone: 'warn', words: 'Stopped after question ' + st.stopAfterN + '. The next answer would pass the cap.' }
+      : { chip: 'Stopped', tone: 'warn', words: 'Stopped after question ' + st.stopAfterN + ' in the recording.' };
+  }
+  if (st.phase === 'done') {
+    const fm = st.fromMemory;
+    return { chip: 'Done', tone: '', words: agent === 'with' ? fm + ' of ' + st.total + ' answered from the brain.' : 'All ' + st.answered + ' researched on the web.' };
+  }
+  const it = lane.items.find((i) => i.n === st.currentN);
+  const q = question(model, st.currentN);
+  const state = stateLabel(model, q && q.contextId);
+  const h = it.half;
+  const k = num(h.searches);
+  if (agent === 'without') {
+    return { chip: 'On the web', tone: 'web', words: 'Researching ' + (state || 'question ' + st.currentN) + (k > 0 ? ' on the web. ' + k + ' ' + plural(k, 'search', 'searches') + ' on this one.' : ' with the model.') };
+  }
+  const kind = kindOf(h);
+  const lookMs = phaseMs(h, /memory|Set aside|Checked/i);
+  if (kind === 'exact' || kind === 'memory') return { chip: 'Checking the brain', tone: 'brand', words: 'Looking in the brain' + (state ? ' for ' + state : '') + '.' };
+  if (st.currentElapsedMs < Math.max(lookMs, 1)) return { chip: 'Checking the brain', tone: 'brand', words: 'Looking in the brain' + (state ? ' for ' + state : '') + '.' };
+  if (kind === 'half') return { chip: 'Half from the brain', tone: 'brain', words: 'Reused what was on file. Researching only the missing piece.' };
+  if (kind === 'fresh') return { chip: 'Fresh, on purpose', tone: 'web', words: 'Skipped the brain on purpose: the question asks for the latest.' };
+  return { chip: 'On the web', tone: 'web', words: 'Researching ' + (state || 'it') + (k > 0 ? ' on the web. ' + k + ' ' + plural(k, 'search', 'searches') + ' on this one.' : ' with the model.') };
+}
+function phaseMs(half, re) {
+  const ph = Array.isArray(half.phases) ? half.phases : [];
+  let t = 0;
+  for (const p of ph) {
+    if (!re.test(p.label || '')) break;
+    t += num(p.ms);
+  }
+  return t;
+}
+
+// What the With Habitat chip says for a moment right after a step lands.
+export function landedChip(model, n) {
+  const it = itemOf(model, 'with', n);
+  if (!it || !it.reached) return null;
+  const k = kindOf(it.half);
+  if (k === 'exact' || k === 'memory') return { chip: 'From the brain', tone: 'brain', words: 'Answered from the brain in ' + secsWords(it.ms) + ' for ' + moneyWords(it.costUsd) + '.' };
+  if (k === 'half') return { chip: 'Half from the brain', tone: 'brain', words: 'Reused what was on file and researched only the missing piece, in ' + secsWords(it.ms) + '.' };
+  return null;
+}
+export function settingAsideChip(model, n) {
+  const it = itemOf(model, 'with', n);
+  if (!it || kindOf(it.half) !== 'wrong') return null;
+  const owners = refusedOwners(model, it.half.refused);
+  const count = it.half.refused.length;
+  const state = stateLabel(model, (question(model, n) || {}).contextId);
+  return {
+    chip: 'Setting aside ' + [...new Set(it.half.refused.map((r) => abbrOf(r.contextId)))].join(' ') + ' ' + plural(count, 'rule', 'rules'),
+    tone: 'warn',
+    words: listWords(owners) + ' ' + plural(count, 'matches', 'match') + ' the words but not the state. Researching ' + (state || 'it') + ' instead.',
+  };
+}
+
+// The outcome chip under the With answer.
+export function outcomeChip(model, n) {
+  const it = itemOf(model, 'with', n);
+  if (!it || !it.reached || !it.ok) return null;
+  const h = it.half;
+  const k = kindOf(h);
+  if (k === 'exact' || k === 'memory') return { text: 'From the brain', tone: 'brain' };
+  if (k === 'half') return { text: 'Half from the brain', tone: 'half' };
+  if (k === 'wrong') {
+    const owners = [...new Set((h.refused || []).map((r) => r.contextId))];
+    const count = h.refused.length;
+    return { text: 'Set aside ' + count + ' ' + (owners.length === 1 ? (stateLabel(model, owners[0]) || 'other-state') + ' ' : '') + plural(count, 'fact', 'facts'), tone: 'warn' };
+  }
+  if (k === 'fresh') return { text: 'Fresh research on purpose', tone: 'web' };
+  return { text: 'Went to the web', tone: 'web' };
+}
+
+export function basisWords(basis) {
+  if (basis === 'cited') return 'Cited by the answer';
+  if (basis === 'returned') return 'Pages the search returned';
+  if (basis === 'memory') return 'Sources of the facts used';
+  return 'Pages listed with the answer';
+}
+
+// The source line under an answer: the first domain, how many more, and the basis words.
+export function sourceLine(half) {
+  const src = Array.isArray(half && half.sources) ? half.sources : [];
+  const domains = [...new Set(src.map((s) => s.domain || s.title).filter(Boolean))];
+  if (!domains.length) return null;
+  return { domain: domains[0], more: domains.length - 1, basis: basisWords(half.sourcesBasis), url: src[0].url || null };
+}
+
+// ---- The ledger -----------------------------------------------------------------------
+
+// The mark beside an agent's cell: web, brain, half, set aside, fresh.
+export function markOf(model, agent, n) {
+  const it = itemOf(model, agent, n);
+  if (!it || !it.reached) return null;
+  if (!it.ok) return { mark: 'none', words: 'not answered' };
+  if (agent === 'without') return { mark: 'web', words: 'web' };
+  const k = kindOf(it.half);
+  if (k === 'exact' || k === 'memory') return { mark: 'brain', words: 'brain' };
+  if (k === 'half') return { mark: 'half', words: 'half' };
+  if (k === 'wrong') {
+    const owners = [...new Set((it.half.refused || []).map((r) => r.contextId))];
+    return { mark: 'warn', words: owners.length === 1 ? 'set aside ' + abbrOf(owners[0]) : 'set aside' };
+  }
+  if (k === 'fresh') return { mark: 'web', words: 'fresh' };
+  return { mark: 'web', words: 'web' };
+}
+
+// ---- Metrics at one moment ------------------------------------------------------------
+
+// st: { without, with } from stateAt for each lane at the same moment.
+export function metricsAt(model, st) {
+  const total = model.questions.length;
+  const doneN = (agent) => new Set(model.lanes[agent].items.slice(0, st[agent].doneCount).filter((i) => i.ok).map((i) => i.n));
+  const wo = doneN('without');
+  const w = doneN('with');
+  const both = [...w].filter((n) => wo.has(n));
+  const pair = (agent, key) => sum(both.map((n) => num(itemOf(model, agent, n)[key])));
+  const woUsd = pair('without', 'costUsd');
+  const wUsd = pair('with', 'costUsd');
+  const woMs = pair('without', 'ms');
+  const wMs = pair('with', 'ms');
+  const withItems = model.lanes.with.items.slice(0, st.with.doneCount).filter((i) => i.ok);
+  const onFile = withItems.filter((i) => i.outcomeKey === 'on_file').length;
+  const half = withItems.filter((i) => i.outcomeKey === 'half_on_file').length;
+  const cur = st.with.phase === 'working' ? model.lanes.with.items[st.with.doneCount] : null;
+  const wrongItems = withItems.filter((i) => kindOf(i.half) === 'wrong');
+  if (cur && cur.reached && kindOf(cur.half) === 'wrong') wrongItems.push(cur);
+  const setAside = sum(wrongItems.map((i) => i.half.refused.length));
+  const lastWrong = wrongItems[wrongItems.length - 1] || null;
+  let setAsideCaption = 'none yet';
+  if (lastWrong) {
+    // short enough for the tile at 1280: "TX rules, FL claim" (the count is the big number)
+    const ownerIds = [...new Set(lastWrong.half.refused.map((r) => r.contextId).filter(Boolean))];
+    const c = lastWrong.half.refused.length;
+    const askedId = (question(model, lastWrong.n) || {}).contextId;
+    const asked = askedId && askedId !== 'unlisted' ? abbrOf(askedId) : 'another state';
+    setAsideCaption = ownerIds.map(abbrOf).join('/') + ' ' + plural(c, 'rule', 'rules') + ', ' + asked + ' claim';
+  }
+  const avg = (agent) => {
+    const items = model.lanes[agent].items.slice(0, st[agent].doneCount).filter((i) => i.ok);
+    return items.length ? sum(items.map((i) => i.costUsd)) / items.length : null;
+  };
+  const facts = visibleFactIds(model, st.with.doneCount);
+  const states = new Set(facts.map((id) => model.factById.get(id).contextId));
+  return {
+    total,
+    compared: both.length,
+    savedUsd: woUsd - wUsd,
+    savedPct: woUsd > 0 ? (1 - wUsd / woUsd) * 100 : null,
+    savedMs: woMs - wMs,
+    fasterPct: woMs > 0 ? (1 - wMs / woMs) * 100 : null,
+    fromBrain: onFile + half,
+    onFile, half,
+    withDone: withItems.length,
+    facts: facts.length,
+    factStates: states.size,
+    setAside, setAsideCaption,
+    perQ: { without: avg('without'), with: avg('with') },
+  };
+}
+
+// Facts on the brain after With Habitat has landed `withDone` steps: those on
+// file from the start, plus what each landed step filed.
+export function visibleFactIds(model, withDone) {
+  const landed = new Set(model.lanes.with.items.slice(0, withDone).filter((i) => i.reached).map((i) => i.n));
+  return model.run.facts.filter((f) => !isNum(f.filedAtStep) || f.filedAtStep === 0 || landed.has(f.filedAtStep)).map((f) => f.id);
+}
+
+// The final numbers for one run (the results screen), from the same functions.
+export function finalMetrics(model) {
+  const st = { without: stateAt(model.lanes.without, Infinity, null), with: stateAt(model.lanes.with, Infinity, null) };
+  return metricsAt(model, st);
+}
+
+// Where each agent stands at simMs under a cap.
+export function statesAt(model, simMs, capUsd) {
+  return { without: stateAt(model.lanes.without, simMs, capUsd), with: stateAt(model.lanes.with, simMs, capUsd) };
+}
+
+// "A cache matches words..." from the run's own counts.
+export function notACache(model, when) {
+  const t = model.run.totals || {};
+  const items = model.lanes.with.items.filter((i) => i.reached && i.ok);
+  const gate = isNum(t.with && t.with.gateMatches) ? t.with.gateMatches : items.filter((i) => i.half.tier === 'gate').length;
+  const wrong = items.filter((i) => kindOf(i.half) === 'wrong');
+  const k = sum(wrong.map((i) => i.half.refused.length));
+  const parts = [];
+  if (gate) parts.push('Habitat matched ' + gate + ' reworded ' + plural(gate, 'question', 'questions') + ' to the right facts');
+  if (k) parts.push('set aside ' + k + ' ' + plural(k, 'fact', 'facts') + ' whose words matched but whose state did not');
+  if (!parts.length) return null;
+  const s = parts.join(', and ');
+  return 'A cache matches words. ' + (when ? when + ', ' : '') + s + '.';
+}
