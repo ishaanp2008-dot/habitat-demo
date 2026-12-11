@@ -23,14 +23,14 @@
 // the top of demo/DESIGN-SPEC.md says what each one stands for. No libraries,
 // no external requests; run text only ever goes in as text nodes, never as markup.
 
-import { normalizeRun, OUTCOMES, OUTCOME_ORDER, onFileAt, reuseCountAt, listWords, plural, meansOf, tripsSoFar } from './mapjs/model.js';
+import { normalizeRun, OUTCOMES, OUTCOME_ORDER, onFileAt, reuseCountAt, listWords, plural, meansOf, tripsSoFar, NO_SEARCH } from './mapjs/model.js';
 import { computeLayout } from './mapjs/layout.js';
 import { buildTrail } from './mapjs/trails.js';
 import { contourRings, LEVELS } from './mapjs/contours.js';
 import { glyph, mark } from './mapjs/symbols.js';
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
-const COLS_FROM = 940; // container width at which the fact panel sits beside the caption
+const COLS_FROM = 940; // container width at which the fact panel sits beside the sheet
 const NARROW_BELOW = 700; // below this the map is static and the list is open
 const TRI = 'M0 -7.2L6.4 3.9L-6.4 3.9Z';
 const TRI_HALO = 'M0 -13L11.4 6.9L-11.4 6.9Z';
@@ -102,7 +102,9 @@ export function mount(container, run, opts = {}) {
   state.sizeBy = sizeFor(state.model, null);
 
   // ---------- the fixed frame ----------
-  // Reading order and tab order: the questions, the sheet, what the chosen question did, the chosen fact.
+  // Reading order and tab order: the questions, what the chosen question did, the sheet, the chosen fact.
+  // The words sit right under the question buttons so a replayed question's reason is on screen with
+  // the top of the sheet on a laptop, not below the fold (review R2-35).
   const root = h('div', { class: 'hm' + (compact ? ' hm--compact' : '') });
   const sheet = h('div', { class: 'hm-sheet' });
   const qBox = h('section', { class: 'hm-qbox', 'aria-label': 'Questions in this run' });
@@ -130,8 +132,8 @@ export function mount(container, run, opts = {}) {
     qTop.append(qHead, qHint);
     qBox.append(qTop, qList, allLabel);
     const under = h('div', { class: 'hm-under' });
-    under.append(caption, panel);
-    root.append(qBox, sheet, under, legend, list, sayEl);
+    under.append(panel);
+    root.append(qBox, caption, sheet, under, legend, list, sayEl);
   }
   container.appendChild(root);
 
@@ -627,6 +629,8 @@ export function mount(container, run, opts = {}) {
     const o = OUTCOMES[step.outcome];
     capWhy.appendChild(h('strong', { class: 'hm-tag hm-tag--' + step.outcome }, o.word));
     if (o.sub) capWhy.appendChild(h('span', { class: 'hm-cap-sub' }, ' ' + o.sub + '.'));
+    // A research call that made no web search: still paid, but the trail stays on the sheet.
+    if (step.noSearch) capWhy.appendChild(h('span', { class: 'hm-cap-sub' }, ' ' + NO_SEARCH[0].toUpperCase() + NO_SEARCH.slice(1) + '.'));
     if (step.why) capWhy.appendChild(document.createTextNode(' ' + step.why));
     if (state.anim) return; // the notes appear once the path has been walked
     const notes = [];
@@ -645,6 +649,28 @@ export function mount(container, run, opts = {}) {
       notes.push('Every trail is drawn, so the sheet shows everything on file at the end of the run.');
     }
     capNote.textContent = notes.join(' ');
+  }
+
+  // The words above the sheet keep the height of the longest thing they can say about this run at
+  // this width, so choosing a question (or a fact) never pushes the sheet down. Call paint() after.
+  function reserveCaption() {
+    if (compact || !caption.style || typeof caption.getBoundingClientRect !== 'function') return;
+    const { model } = state;
+    const saved = { anim: state.anim, allTrails: state.allTrails };
+    state.anim = null; // the notes are said once a walk is over: measure with them
+    state.allTrails = true;
+    caption.style.minHeight = '';
+    let tallest = 0;
+    for (const n of [null, 0, ...model.questionNumbers]) {
+      const count = n == null ? null : onFileAt(model, n, false).length;
+      captionKey = '';
+      paintCaption(n ? model.stepByN.get(n) : null, n, count, n ? trailFor(n) : null);
+      tallest = Math.max(tallest, caption.getBoundingClientRect().height || 0);
+    }
+    state.anim = saved.anim;
+    state.allTrails = saved.allTrails;
+    captionKey = '';
+    if (tallest > 0) caption.style.minHeight = Math.ceil(tallest) + 'px';
   }
 
   let panelKey = null;
@@ -1011,6 +1037,7 @@ export function mount(container, run, opts = {}) {
       state.sheetW = sw;
       state.sheetH = sh;
       renderSheet();
+      reserveCaption();
       panelKey = null;
       captionKey = '';
       paint();
@@ -1107,6 +1134,7 @@ export function mount(container, run, opts = {}) {
       state.hover = null;
       renderRunParts();
       renderSheet();
+      reserveCaption();
       panelKey = null;
       captionKey = '';
       paint();

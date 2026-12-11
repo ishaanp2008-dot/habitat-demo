@@ -4,7 +4,7 @@
   "title": "First day: memory starts empty (test data)",
   "provenance": {
     "kind": "mock",
-    "recordedAt": "2026-12-11T07:31:58Z",
+    "recordedAt": "2026-12-11T10:28:39Z",
     "models": {
       "research": "claude-sonnet-5-5",
       "helper": "claude-haiku-5-5"
@@ -29,14 +29,15 @@
       }
     },
     "apiMessageCount": 0,
-    "engineCommit": "38946f3",
+    "engineCommit": "b92ec23",
+    "engineDirty": true,
     "memoryAtStart": "empty",
     "gapFill": "web",
-    "note": "The engine had uncommitted changes when this was recorded. Test data: a scripted stand-in answered these questions. Agreement checks cost $0.0003 in total and are counted for neither agent."
+    "note": "Test data: a scripted stand-in answered these questions. Agreement checks cost $0.0003 in total and are counted for neither agent."
   },
   "caps": {
-    "withoutUsd": 2,
-    "withUsd": 2
+    "withoutUsd": 3,
+    "withUsd": 3
   },
   "contexts": [
     {
@@ -150,7 +151,7 @@
       "with": {
         "status": "ok",
         "startMs": 0,
-        "ms": 20815.2,
+        "ms": 20815.3,
         "costUsd": 0.071242,
         "searches": 2,
         "tokens": {
@@ -170,7 +171,7 @@
         "tier": "research",
         "used": [],
         "filed": [
-          "f179697431894024"
+          "f179698491925057"
         ],
         "refused": [],
         "gap": null,
@@ -178,7 +179,7 @@
         "phases": [
           {
             "label": "Looked in memory",
-            "ms": 1.2
+            "ms": 1
           },
           {
             "label": "Researched on the web",
@@ -186,7 +187,7 @@
           },
           {
             "label": "Filed what it learned",
-            "ms": 0.7
+            "ms": 0.8
           }
         ]
       },
@@ -196,8 +197,8 @@
       "n": 2,
       "without": {
         "status": "ok",
-        "startMs": 15885,
-        "ms": 11777,
+        "startMs": 15885.2,
+        "ms": 11776.7,
         "costUsd": 0.037452,
         "searches": 1,
         "tokens": {
@@ -216,14 +217,14 @@
         "phases": [
           {
             "label": "Researched on the web",
-            "ms": 11777
+            "ms": 11776.7
           }
         ]
       },
       "with": {
         "status": "ok",
-        "startMs": 20819.2,
-        "ms": 14868.8,
+        "startMs": 20819.5,
+        "ms": 14868.7,
         "costUsd": 0.0452,
         "searches": 1,
         "tokens": {
@@ -243,7 +244,7 @@
         "tier": "research",
         "used": [],
         "filed": [
-          "f179697431894773"
+          "f1796984919257854"
         ],
         "refused": [],
         "gap": null,
@@ -259,7 +260,7 @@
           },
           {
             "label": "Filed what it learned",
-            "ms": 0.5
+            "ms": 0.4
           }
         ]
       },
@@ -269,7 +270,7 @@
       "n": 3,
       "without": {
         "status": "ok",
-        "startMs": 27662.6,
+        "startMs": 27665.6,
         "ms": 15884.3,
         "costUsd": 0.058948,
         "searches": 2,
@@ -295,7 +296,7 @@
       },
       "with": {
         "status": "ok",
-        "startMs": 35691.6,
+        "startMs": 35691.8,
         "ms": 1,
         "costUsd": 0,
         "searches": 0,
@@ -315,7 +316,7 @@
         "outcome": "on_file",
         "tier": "exact",
         "used": [
-          "f179697431894024"
+          "f179698491925057"
         ],
         "filed": [],
         "refused": [],
@@ -324,13 +325,14 @@
         "phases": [
           {
             "label": "Looked in memory",
-            "ms": 0.3
+            "ms": 0.2
           },
           {
             "label": "Found the same question on file",
             "ms": 0.5
           }
-        ]
+        ],
+        "exactWording": true
       },
       "check": {
         "agrees": true,
@@ -343,8 +345,8 @@
       "n": 4,
       "without": {
         "status": "ok",
-        "startMs": 43546.9,
-        "ms": 17127.3,
+        "startMs": 43549.9,
+        "ms": 17126.5,
         "costUsd": 0.061322,
         "searches": 2,
         "tokens": {
@@ -363,13 +365,13 @@
         "phases": [
           {
             "label": "Researched on the web",
-            "ms": 17127.3
+            "ms": 17126.4
           }
         ]
       },
       "with": {
         "status": "ok",
-        "startMs": 35692.9,
+        "startMs": 35693,
         "ms": 20632.2,
         "costUsd": 0.068961,
         "searches": 2,
@@ -390,18 +392,18 @@
         "tier": "research",
         "used": [],
         "filed": [
-          "f1796974318955933",
-          "f1796974318956349"
+          "f1796984919265417",
+          "f1796984919266666"
         ],
         "refused": [
           {
-            "factId": "f179697431894024",
+            "factId": "f179698491925057",
             "contextId": "cargill",
             "claim": "Cargill has about 160,000 employees in 70 countries."
           }
         ],
         "gap": null,
-        "why": "A fact on file looked similar, but it is about Cargill, not Publix, so it was set aside and this was researched fresh.",
+        "why": "A fact on file looked similar, but it is about Cargill, not Publix, so it was set aside; the facts on file for Publix did not answer it either, so this was researched fresh.",
         "phases": [
           {
             "label": "Looked in memory",
@@ -417,11 +419,11 @@
           },
           {
             "label": "Researched on the web",
-            "ms": 20000.3
+            "ms": 20000.5
           },
           {
             "label": "Filed what it learned",
-            "ms": 0.5
+            "ms": 0.4
           }
         ]
       },
@@ -431,8 +433,8 @@
       "n": 5,
       "without": {
         "status": "ok",
-        "startMs": 60674.7,
-        "ms": 15743.8,
+        "startMs": 60679.8,
+        "ms": 15743.2,
         "costUsd": 0.058246,
         "searches": 2,
         "tokens": {
@@ -451,13 +453,13 @@
         "phases": [
           {
             "label": "Researched on the web",
-            "ms": 15743.8
+            "ms": 15743.2
           }
         ]
       },
       "with": {
         "status": "ok",
-        "startMs": 56329.2,
+        "startMs": 56330.2,
         "ms": 887.6,
         "costUsd": 0.000038,
         "searches": 0,
@@ -477,24 +479,24 @@
         "outcome": "on_file",
         "tier": "gate",
         "used": [
-          "f179697431894024"
+          "f179698491925057"
         ],
         "filed": [],
         "refused": [],
         "gap": null,
-        "why": "Found 1 fact on file for Cargill; the small model confirmed they answer the question, so nothing was researched.",
+        "why": "Found 1 fact on file for Cargill; the small model confirmed it answers the question, so nothing was researched.",
         "phases": [
           {
             "label": "Looked in memory",
-            "ms": 0.3
+            "ms": 0.2
           },
           {
             "label": "Checked the facts on file",
-            "ms": 886.6
+            "ms": 886.7
           },
           {
             "label": "Answered from memory",
-            "ms": 0.5
+            "ms": 0.4
           }
         ]
       },
@@ -509,7 +511,7 @@
       "n": 6,
       "without": {
         "status": "ok",
-        "startMs": 76418.5,
+        "startMs": 76423.3,
         "ms": 20394.5,
         "costUsd": 0.068918,
         "searches": 2,
@@ -535,8 +537,8 @@
       },
       "with": {
         "status": "ok",
-        "startMs": 57221,
-        "ms": 655.9,
+        "startMs": 57222,
+        "ms": 655.7,
         "costUsd": 0.000043,
         "searches": 0,
         "tokens": {
@@ -560,13 +562,13 @@
         "outcome": "on_file",
         "tier": "gate",
         "used": [
-          "f179697431894773",
-          "f1796974318955933"
+          "f1796984919257854",
+          "f1796984919265417"
         ],
         "filed": [],
         "refused": [
           {
-            "factId": "f179697431894024",
+            "factId": "f179698491925057",
             "contextId": "cargill",
             "claim": "Cargill has about 160,000 employees in 70 countries."
           }
@@ -576,7 +578,7 @@
         "phases": [
           {
             "label": "Looked in memory",
-            "ms": 0.4
+            "ms": 0.3
           },
           {
             "label": "Set aside facts from another company",
@@ -584,11 +586,11 @@
           },
           {
             "label": "Checked the facts on file",
-            "ms": 654.7
+            "ms": 654.4
           },
           {
             "label": "Answered from memory",
-            "ms": 0.5
+            "ms": 0.6
           }
         ]
       },
@@ -603,8 +605,8 @@
       "n": 7,
       "without": {
         "status": "ok",
-        "startMs": 96813,
-        "ms": 19774.2,
+        "startMs": 96817.8,
+        "ms": 19774.1,
         "costUsd": 0.065906,
         "searches": 2,
         "tokens": {
@@ -623,14 +625,14 @@
         "phases": [
           {
             "label": "Researched on the web",
-            "ms": 19774.2
+            "ms": 19774.1
           }
         ]
       },
       "with": {
         "status": "ok",
-        "startMs": 57880.5,
-        "ms": 21691.2,
+        "startMs": 57881.4,
+        "ms": 21691.1,
         "costUsd": 0.071406,
         "searches": 2,
         "tokens": {
@@ -650,8 +652,8 @@
         "tier": "research",
         "used": [],
         "filed": [
-          "f1796974318975491",
-          "f1796974318976889"
+          "f1796984919286179",
+          "f1796984919286416"
         ],
         "refused": [],
         "gap": null,
@@ -663,7 +665,7 @@
           },
           {
             "label": "Researched on the web",
-            "ms": 21690.3
+            "ms": 21690.2
           },
           {
             "label": "Filed what it learned",
@@ -677,8 +679,8 @@
       "n": 8,
       "without": {
         "status": "ok",
-        "startMs": 116587.3,
-        "ms": 21234.5,
+        "startMs": 116592.2,
+        "ms": 21234.2,
         "costUsd": 0.070008,
         "searches": 2,
         "tokens": {
@@ -697,14 +699,14 @@
         "phases": [
           {
             "label": "Researched on the web",
-            "ms": 21234.5
+            "ms": 21234.2
           }
         ]
       },
       "with": {
         "status": "ok",
-        "startMs": 79576.5,
-        "ms": 5083.4,
+        "startMs": 79577.4,
+        "ms": 5083.7,
         "costUsd": 0.010667,
         "searches": 1,
         "tokens": {
@@ -728,11 +730,11 @@
         "outcome": "half_on_file",
         "tier": "gap-fill",
         "used": [
-          "f1796974318976889",
-          "f1796974318975491"
+          "f1796984919286416",
+          "f1796984919286179"
         ],
         "filed": [
-          "f1796974318983626"
+          "f1796984919294194"
         ],
         "refused": [],
         "gap": {
@@ -745,7 +747,7 @@
         "phases": [
           {
             "label": "Looked in memory",
-            "ms": 0.2
+            "ms": 0.3
           },
           {
             "label": "Checked the facts on file",
@@ -753,7 +755,7 @@
           },
           {
             "label": "Filled in only the missing piece",
-            "ms": 4107.3
+            "ms": 4107.2
           },
           {
             "label": "Filed what it learned",
@@ -772,8 +774,8 @@
       "n": 9,
       "without": {
         "status": "ok",
-        "startMs": 137822,
-        "ms": 24438.5,
+        "startMs": 137827,
+        "ms": 24434.3,
         "costUsd": 0.089308,
         "searches": 3,
         "tokens": {
@@ -792,14 +794,14 @@
         "phases": [
           {
             "label": "Researched on the web",
-            "ms": 24438.5
+            "ms": 24434.2
           }
         ]
       },
       "with": {
         "status": "ok",
-        "startMs": 84664.4,
-        "ms": 27264.2,
+        "startMs": 84665,
+        "ms": 27264,
         "costUsd": 0.09712,
         "searches": 3,
         "tokens": {
@@ -819,11 +821,11 @@
         "tier": "research",
         "used": [],
         "filed": [
-          "f1796974318989848"
+          "f1796984919300821"
         ],
         "refused": [],
         "gap": null,
-        "why": "The question asks for the latest figure, so memory was skipped on purpose and this was researched fresh on the web.",
+        "why": "The question asks about something that changes (the latest, current, a year or a change), so memory was skipped on purpose, and this was researched fresh on the web.",
         "phases": [
           {
             "label": "Skipped memory: the question asks for the latest",
@@ -831,11 +833,11 @@
           },
           {
             "label": "Researched on the web",
-            "ms": 27263.2
+            "ms": 27263.1
           },
           {
             "label": "Filed what it learned",
-            "ms": 0.5
+            "ms": 0.4
           }
         ]
       },
@@ -845,8 +847,8 @@
       "n": 10,
       "without": {
         "status": "ok",
-        "startMs": 162260.5,
-        "ms": 11839.3,
+        "startMs": 162261.6,
+        "ms": 11840.4,
         "costUsd": 0.037128,
         "searches": 1,
         "tokens": {
@@ -865,14 +867,14 @@
         "phases": [
           {
             "label": "Researched on the web",
-            "ms": 11839.3
+            "ms": 11840.4
           }
         ]
       },
       "with": {
         "status": "ok",
-        "startMs": 111932.7,
-        "ms": 713.5,
+        "startMs": 111933,
+        "ms": 713.4,
         "costUsd": 0.000041,
         "searches": 0,
         "tokens": {
@@ -891,12 +893,12 @@
         "outcome": "on_file",
         "tier": "gate",
         "used": [
-          "f179697431894773"
+          "f1796984919257854"
         ],
         "filed": [],
         "refused": [],
         "gap": null,
-        "why": "Found 1 fact on file for Publix; the small model confirmed they answer the question, so nothing was researched.",
+        "why": "Found 1 fact on file for Publix; the small model confirmed it answers the question, so nothing was researched.",
         "phases": [
           {
             "label": "Looked in memory",
@@ -904,7 +906,7 @@
           },
           {
             "label": "Checked the facts on file",
-            "ms": 712.5
+            "ms": 712.4
           },
           {
             "label": "Answered from memory",
@@ -923,8 +925,8 @@
       "n": 11,
       "without": {
         "status": "ok",
-        "startMs": 174100.3,
-        "ms": 11967,
+        "startMs": 174102,
+        "ms": 11963.3,
         "costUsd": 0.037596,
         "searches": 1,
         "tokens": {
@@ -943,14 +945,14 @@
         "phases": [
           {
             "label": "Researched on the web",
-            "ms": 11967
+            "ms": 11963.3
           }
         ]
       },
       "with": {
         "status": "ok",
-        "startMs": 112650.8,
-        "ms": 631.3,
+        "startMs": 112651.1,
+        "ms": 631.4,
         "costUsd": 0.000043,
         "searches": 0,
         "tokens": {
@@ -969,12 +971,12 @@
         "outcome": "on_file",
         "tier": "gate",
         "used": [
-          "f1796974318983626"
+          "f1796984919294194"
         ],
         "filed": [],
         "refused": [],
         "gap": null,
-        "why": "Found 1 fact on file for Bechtel; the small model confirmed they answer the question, so nothing was researched.",
+        "why": "Found 1 fact on file for Bechtel; the small model confirmed it answers the question, so nothing was researched.",
         "phases": [
           {
             "label": "Looked in memory",
@@ -982,7 +984,7 @@
           },
           {
             "label": "Checked the facts on file",
-            "ms": 630.4
+            "ms": 630.3
           },
           {
             "label": "Answered from memory",
@@ -1001,8 +1003,8 @@
       "n": 12,
       "without": {
         "status": "ok",
-        "startMs": 186067.3,
-        "ms": 17098.1,
+        "startMs": 186065.5,
+        "ms": 17098.2,
         "costUsd": 0.059836,
         "searches": 2,
         "tokens": {
@@ -1021,14 +1023,14 @@
         "phases": [
           {
             "label": "Researched on the web",
-            "ms": 17098
+            "ms": 17098.2
           }
         ]
       },
       "with": {
         "status": "ok",
         "startMs": 113286.8,
-        "ms": 17405.5,
+        "ms": 17405.3,
         "costUsd": 0.06136,
         "searches": 2,
         "tokens": {
@@ -1048,7 +1050,7 @@
         "tier": "research",
         "used": [],
         "filed": [
-          "f1796974319010941"
+          "f179698491932011"
         ],
         "refused": [],
         "gap": null,
@@ -1060,11 +1062,11 @@
           },
           {
             "label": "Researched on the web",
-            "ms": 17404.3
+            "ms": 17404.2
           },
           {
             "label": "Filed what it learned",
-            "ms": 0.4
+            "ms": 0.5
           }
         ]
       },
@@ -1073,7 +1075,7 @@
   ],
   "facts": [
     {
-      "id": "f179697431894024",
+      "id": "f179698491925057",
       "contextId": "cargill",
       "claim": "Cargill has about 160,000 employees in 70 countries.",
       "source": {
@@ -1091,7 +1093,7 @@
       "links": []
     },
     {
-      "id": "f179697431894773",
+      "id": "f1796984919257854",
       "contextId": "publix",
       "claim": "Publix Super Markets is headquartered in Lakeland, Florida.",
       "source": {
@@ -1107,11 +1109,11 @@
         10
       ],
       "links": [
-        "f1796974318955933"
+        "f1796984919265417"
       ]
     },
     {
-      "id": "f1796974318955933",
+      "id": "f1796984919265417",
       "contextId": "publix",
       "claim": "Publix has about 255,000 employees.",
       "source": {
@@ -1126,12 +1128,12 @@
         6
       ],
       "links": [
-        "f1796974318956349",
-        "f179697431894773"
+        "f1796984919266666",
+        "f1796984919257854"
       ]
     },
     {
-      "id": "f1796974318956349",
+      "id": "f1796984919266666",
       "contextId": "publix",
       "claim": "Publix is employee-owned.",
       "source": {
@@ -1144,11 +1146,11 @@
       "filedAtStep": 4,
       "usedAtSteps": [],
       "links": [
-        "f1796974318955933"
+        "f1796984919265417"
       ]
     },
     {
-      "id": "f1796974318975491",
+      "id": "f1796984919286179",
       "contextId": "bechtel",
       "claim": "Bechtel is a privately owned engineering, construction and project management company.",
       "source": {
@@ -1163,11 +1165,11 @@
         8
       ],
       "links": [
-        "f1796974318976889"
+        "f1796984919286416"
       ]
     },
     {
-      "id": "f1796974318976889",
+      "id": "f1796984919286416",
       "contextId": "bechtel",
       "claim": "Bechtel builds infrastructure, energy, mining and government projects.",
       "source": {
@@ -1182,11 +1184,11 @@
         8
       ],
       "links": [
-        "f1796974318975491"
+        "f1796984919286179"
       ]
     },
     {
-      "id": "f1796974318983626",
+      "id": "f1796984919294194",
       "contextId": "bechtel",
       "claim": "Bechtel was founded in 1898.",
       "source": {
@@ -1204,7 +1206,7 @@
       "how": "web"
     },
     {
-      "id": "f1796974318989848",
+      "id": "f1796984919300821",
       "contextId": "cargill",
       "claim": "Cargill reported revenue of about $154 billion for fiscal year 2025.",
       "source": {
@@ -1219,7 +1221,7 @@
       "links": []
     },
     {
-      "id": "f1796974319010941",
+      "id": "f179698491932011",
       "contextId": "in_n_out",
       "claim": "In-N-Out Burger operates more than 400 restaurants in the western United States.",
       "source": {
@@ -1237,12 +1239,12 @@
   "totals": {
     "without": {
       "costUsd": 0.703616,
-      "ms": 203163.2,
+      "ms": 203154.4,
       "answered": 12
     },
     "with": {
       "costUsd": 0.426121,
-      "ms": 130649.8,
+      "ms": 130649.4,
       "answered": 12,
       "onFile": 5,
       "halfOnFile": 1,
@@ -1278,8 +1280,8 @@
       ],
       "withoutUsd": 0.703616,
       "withUsd": 0.426121,
-      "withoutMs": 203163.2,
-      "withMs": 130649.8,
+      "withoutMs": 203154.4,
+      "withMs": 130649.4,
       "cheaperPct": 39.4,
       "fasterPct": 35.7
     }

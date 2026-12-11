@@ -22,9 +22,11 @@ export const STRIP_TIMES = {
 
 // What a With Habitat step is to the strip: 'refusal' (Not reused), 'web' (the
 // trail leaves the sheet) or 'memory' (it stops at a marker, or there is no trail).
+// A research call that made no web search (searches: 0) does not leave the sheet.
 export function stripKindOf(item) {
   if (!item || !item.ok) return 'memory';
   if (item.outcomeKey === 'not_reused') return 'refusal';
+  if (item.half && typeof item.half.searches === 'number' && item.half.searches <= 0) return 'memory';
   if (item.outcomeKey === 'half_on_file') return item.half && item.half.gap && item.half.gap.how === 'model' ? 'memory' : 'web';
   return item.fromMemory ? 'memory' : 'web';
 }

@@ -126,7 +126,7 @@ export function computeLayout(model, width, opts = {}) {
       t.push({ text: onFile });
       if (recorded) t.push({ text: recorded[0].toUpperCase() + recorded.slice(1) });
     } else t.push({ text: onFile + ', ' + recorded });
-    if (model.mock) t.push({ text: 'Test data from a scripted stand-in', flag: true });
+    if (model.mock) t.push({ text: model.kind === 'rehearsal' ? 'Test data from a rehearsal, not the Anthropic API' : 'Test data from a scripted stand-in', flag: true });
     return t;
   };
   const widthOf = (lines) => Math.max(...lines.map((l) => textWidth(l.text, l.bold ? 13 : 12)));

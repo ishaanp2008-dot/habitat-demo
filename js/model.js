@@ -19,14 +19,39 @@ export const OUTCOME = {
 const UNKNOWN_OUTCOME = { words: 'Answered', memory: false };
 export const outcomeOf = (key) => OUTCOME[key] || UNKNOWN_OUTCOME;
 
-// Why the page is not showing a cache. One sentence, used where the data shows it.
-export const NOT_A_CACHE = 'A cache matches on wording. Habitat first checks which company a fact belongs to.';
+// "Why this is not a cache" is said with the run's own counts: see cacheWords below.
 
 const isNum = (x) => typeof x === 'number' && Number.isFinite(x);
 const num = (x) => (isNum(x) ? x : 0);
 const EPS = 1e-9;
 const sum = (xs) => xs.reduce((a, b) => a + b, 0);
 const pctLess = (a, b) => (b > 0 ? Math.round((1 - a / b) * 1000) / 10 : null);
+
+// Tier "exact" is core's exact-repeat match, which also fires for the same question in other words.
+// Only exactWording says which: true is word for word, false the same question reworded; without
+// it a step is only said to be on file.
+export function exactKindOf(half) {
+  if (!half || half.tier !== 'exact') return '';
+  return half.exactWording === true ? 'exact repeat' : half.exactWording === false ? 'same question, reworded' : '';
+}
+// Word-for-word repeats among memory answers: when the steps carry exactWording only those marked
+// true count (the engine's exactRepeats counts every tier "exact"); otherwise null.
+function wordForWord(full) {
+  const ex = full.filter((i) => i.half.tier === 'exact');
+  return ex.some((i) => typeof i.half.exactWording === 'boolean') ? ex.filter((i) => i.half.exactWording === true).length : null;
+}
+const reworded = (full) => full.filter((i) => i.half.tier === 'exact' && i.half.exactWording === false).length;
+
+// A research call that made no web search was answered by the model from what it already knew:
+// still paid (its cost and time stay), but not a trip to the web. Only searches above 0 are a trip;
+// a half without the count (hand-made data, never a run file) keeps its outcome's meaning.
+export const NO_SEARCH = 'answered by the model without a search';
+export const madeNoSearch = (half) => !!half && isNum(half.searches) && half.searches <= 0;
+export function answeredWithoutSearch(item) {
+  if (!item || !item.ok || !madeNoSearch(item.half)) return false;
+  if (item.outcomeKey === 'half_on_file') return !!(item.half.gap && item.half.gap.how === 'web');
+  return item.outcomeKey === 'went_out' || item.outcomeKey === 'not_reused' || item.outcomeKey === 'fresh_only';
+}
 
 // Returns a list of plain-English problems; empty when the file is usable.
 export function problems(run) {
@@ -36,7 +61,7 @@ export function problems(run) {
   for (const key of ['questions', 'steps', 'contexts', 'facts']) {
     if (!Array.isArray(run[key])) out.push('The run file has no list of ' + key + '.');
   }
-  if (!run.provenance || !['live-api', 'mock'].includes(run.provenance.kind)) {
+  if (!run.provenance || !['live-api', 'mock', 'rehearsal'].includes(run.provenance.kind)) {
     out.push('The run file does not say whether it is recorded or test data.');
   }
   if (!run.totals || !run.totals.without || !run.totals.with) out.push('The run file has no totals.');
@@ -103,6 +128,12 @@ export function prepare(run) {
 
 // How many of a lane's questions run under a cap applied to the recorded spend.
 // A step runs if the money spent up to and including it stays within the cap.
+// This is NOT the engine's rule (demo/engine.js guardedClient): the real meter
+// sets aside the most a call could cost before making it and stops the agent
+// when that is more than what is left, so it stops no later than this and
+// usually sooner. The run file does not carry those worst-case figures, so the
+// page says how the two differ (CAP_RULE) instead of imitating the guard.
+export const CAP_RULE = 'An agent stops here at the first question whose recorded cost passes the cap. The real meter is stricter: before each call it sets aside the most that call could cost, and stops the agent if that is more than what is left.';
 export function allowedCount(lane, capUsd) {
   let allowed = lane.reachedCount;
   const applies = isNum(capUsd) && (lane.capUsd === null || capUsd < lane.capUsd - EPS);
@@ -162,8 +193,58 @@ export function speedFor(model, targetMs = 75000) {
   if (factor >= 10) factor = Math.round(factor);
   else if (factor >= 1) factor = Math.max(1, Math.round(factor * 2) / 2);
   else if (factor > 0.8) factor = 1;
-  const playMs = longest / factor;
+  // Once With Habitat has finished, what is left of Without Habitat's replay
+  // runs FAST_FORWARD times faster, so the time to watch is shorter than longest / factor.
+  const playMs = playAtSim(model, { factor }, longest, null);
   return { factor, playMs, longestMs: longest };
+}
+
+// The end of the race is only the slower agent landing rows. Once With
+// Habitat is over (done, or stopped by a cap) and Without Habitat is not, the
+// replay runs this many times faster. The clocks keep showing recorded seconds.
+export const FAST_FORWARD = 4;
+const laneEndMs = (lane, capUsd) => {
+  const { allowed } = allowedCount(lane, capUsd);
+  return allowed > 0 ? lane.items[allowed - 1].end : 0;
+};
+export function fastForwardFrom(model, capUsd) {
+  const w = laneEndMs(model.lanes.with, capUsd);
+  const wo = laneEndMs(model.lanes.without, capUsd);
+  return wo > w ? w : null; // null: With Habitat is not the first to finish
+}
+export function boostAt(model, simMs, capUsd) {
+  const from = fastForwardFrom(model, capUsd);
+  return from !== null && simMs >= from && simMs < laneEndMs(model.lanes.without, capUsd) ? FAST_FORWARD : 1;
+}
+// The place on the recorded clock after playMs of the viewer's time, and back.
+export function simAtPlay(model, speed, playMs, capUsd) {
+  const plain = playMs * speed.factor;
+  const from = fastForwardFrom(model, capUsd);
+  if (from === null || plain <= from) return plain;
+  const end = laneEndMs(model.lanes.without, capUsd);
+  const fast = from + (plain - from) * FAST_FORWARD;
+  return fast <= end ? fast : end + (fast - end) / FAST_FORWARD;
+}
+export function playAtSim(model, speed, simMs, capUsd) {
+  const from = fastForwardFrom(model, capUsd);
+  if (from === null || simMs <= from) return simMs / speed.factor;
+  const end = laneEndMs(model.lanes.without, capUsd);
+  const fast = Math.min(simMs, end) - from;
+  return (from + fast / FAST_FORWARD + Math.max(0, simMs - end)) / speed.factor;
+}
+
+// The line in the race's own head: which run this is when memory was carried
+// over, the replay speed, and the fast-forward while it is on.
+// lead: said first and never cut short; rate: the speed, which gives way where the head is narrow.
+export function raceHeadParts(model, speed, fast) {
+  if (fast) return { lead: 'Fast-forwarding at ' + speedText(speed.factor * FAST_FORWARD) + '.', rate: '' };
+  const rate = speedSentence(speed).replace(' The clocks show the real seconds.', '');
+  const carried = /^carried over/.test(String(model.run.provenance.memoryAtStart || ''));
+  return carried ? { lead: 'Memory carried over.', rate } : { lead: rate, rate: '' };
+}
+export function raceHeadLine(model, speed, fast) {
+  const p = raceHeadParts(model, speed, fast);
+  return p.rate ? p.lead + ' ' + p.rate : p.lead;
 }
 
 export function speedSentence(speed) {
@@ -206,6 +287,7 @@ const PHASE_NOW = {
   'Set aside facts from another company': 'Setting aside another company’s facts',
   'Checked the facts on file': 'Checking the facts on file',
   'Researched on the web': 'Searching the web',
+  'Answered by the research model (no web search)': 'Answering with the research model (no web search)',
   'Filed what it learned': 'Filing what it learned',
   'Found the same question on file': 'Found the same question on file',
   'Answered from memory': 'Answering from memory',
@@ -237,18 +319,22 @@ export function rowWords(model, item) {
   const half = item.half || {};
   let kind = '';
   let sub = '';
+  const noSearch = answeredWithoutSearch(item);
   if (item.outcomeKey === 'on_file') {
-    if (half.tier === 'exact') kind = 'exact repeat';
+    if (half.tier === 'exact') kind = exactKindOf(half);
     else if (half.tier === 'gate') kind = 'small-model check';
   } else if (item.outcomeKey === 'half_on_file') {
     const how = half.gap && half.gap.how;
-    kind = how === 'web' ? 'rest from the web' : how === 'model' ? 'rest written by the small model' : 'rest filled in';
+    kind = noSearch ? 'rest ' + NO_SEARCH : how === 'web' ? 'rest from the web' : how === 'model' ? 'rest written by the small model' : 'rest filled in';
   } else if (item.outcomeKey === 'fresh_only') {
-    kind = 'latest asked, memory skipped';
-  } else if (item.outcomeKey === 'not_reused') {
+    kind = 'latest asked, memory skipped' + (noSearch ? '; ' + NO_SEARCH : '');
+  } else if (noSearch) kind = NO_SEARCH;
+  if (item.outcomeKey === 'not_reused') {
     sub = refusedWords(model, half.refused).matched + ' Not used for ' + model.askedLabel(item.n) + '.';
   }
-  return { words: out.words, kind, sub };
+  const check = (model.stepByN.get(item.n) || {}).check;
+  const disagreed = Boolean(item.fromMemory && check && check.agrees === false);
+  return { words: out.words, kind, sub, disagreed, noSearch };
 }
 
 function refusedOwners(model, refused) {
@@ -266,6 +352,59 @@ function refusedWords(model, refused) {
     : { matched: 'A ' + owners + ' fact matched.', kept: 'a ' + owners + ' fact', many, owners };
 }
 
+// ---- Why this is not a cache, in this run's own numbers ---------------------------
+// Two kinds of cache, two different answers. A cache keyed on a question's
+// exact wording can only answer word-for-word repeats: the run counts those.
+// A lookup that matches on similar wording (a semantic cache, a plain vector
+// search) is the kind that would have used the lookalike Habitat set aside.
+// A count the run does not carry is left out, never guessed.
+export function cacheWords(model) {
+  const t = model.run.totals;
+  const total = model.questions.length;
+  const items = model.lanes.with.items.filter((i) => i.reached && i.ok);
+  const mem = items.filter((i) => i.fromMemory);
+  const full = mem.filter((i) => i.outcomeKey === 'on_file');
+  const tiered = full.every((i) => i.half.tier === 'exact' || i.half.tier === 'gate');
+  const exact = wordForWord(full) ?? (isNum(t.with.exactRepeats) ? t.with.exactRepeats : tiered ? full.filter((i) => i.half.tier === 'exact').length : null);
+  const gate = isNum(t.with.gateMatches) ? t.with.gateMatches : tiered ? full.filter((i) => i.half.tier === 'gate').length : null;
+  const rew = reworded(full);
+  const half = mem.filter((i) => i.outcomeKey === 'half_on_file').length;
+  const setAside = items.filter((i) => Array.isArray(i.half.refused) && i.half.refused.length > 0);
+
+  let wording = '';
+  if (mem.length && exact !== null) {
+    wording = exact === 0
+      ? 'A cache keyed on a question’s exact wording could not have answered any of the ' + total + ' questions here: none repeats an earlier one word for word.'
+      : 'A cache keyed on a question’s exact wording could have answered only the word-for-word ' + plural(exact, 'repeat', 'repeats') + ': ' + exact + ' of the ' + total + ' questions here.';
+    const more = [];
+    if (rew) more.push(rew + ' reworded ' + plural(rew, 'repeat', 'repeats') + ' of an earlier question, matched by the same key words');
+    if (gate) more.push(gate + ' reworded ' + plural(gate, 'question', 'questions') + ' that a small model matched to facts on file');
+    if (half) more.push(half + ' it had only part of on file');
+    if (exact && more.length) more.unshift('the ' + plural(exact, 'repeat', exact + ' repeats'));
+    wording += ' Habitat answered ' + mem.length + ' from memory' + (mem.length > exact && more.length ? ': ' + listWords(more) + '.' : '.');
+  }
+
+  const refusal = items.find((i) => i.outcomeKey === 'not_reused' && Array.isArray(i.half.refused) && i.half.refused.length) || null;
+  let similar = '';
+  let here = '';
+  let short = '';
+  let call = '';
+  if (refusal) {
+    const rw = refusedWords(model, refusal.half.refused);
+    const asked = model.askedLabel(refusal.n);
+    const named = rw.owners !== 'another company';
+    const fact = rw.many ? 'facts filed for ' + rw.owners : 'a fact filed for ' + rw.owners;
+    const that = !named ? 'that fact' : rw.many ? 'those ' + rw.owners + ' facts' : 'that ' + rw.owners + ' fact';
+    here = 'A cache keyed on the exact wording would have missed here and researched, as Habitat did: question ' + refusal.n + ' had not been asked before.';
+    short = 'A lookup that matches on similar wording (a semantic cache or a plain vector search) would have answered the question about ' + asked + ' with ' + that + '. Habitat checks which company a fact belongs to first.';
+    // the call beside the sheet has room for two lines here; the line before it says the fact was set aside
+    call = 'A semantic cache or a vector search would have used ' + that + '.';
+    similar = 'On question ' + refusal.n + ', about ' + asked + ', Habitat’s lookup matched ' + fact + '. A lookup that stops there, matching on similar wording (a semantic cache or a plain vector search), would answer the question about ' + asked + ' with ' + (rw.many ? 'the facts filed for ' : 'the fact filed for ') + rw.owners + '. Habitat checks which company a fact belongs to, set ' + (rw.many ? 'them' : 'it') + ' aside and researched ' + asked + '.';
+    if (setAside.length > 1) similar += ' It set a lookalike aside on ' + setAside.length + ' of the ' + total + ' questions.';
+  }
+  return { exact, gate, half, fromMemory: mem.length, total, setAside: setAside.length, refusalN: refusal ? refusal.n : null, wording, similar, here, short, call };
+}
+
 // What the legend says an outcome means. Only "Half on file" depends on the
 // run: the step's own gap.how says whether the rest came from the web.
 export function legendFor(model) {
@@ -280,7 +419,9 @@ export function legendFor(model) {
   return [
     { outcome: 'on_file', words: 'On file', means: 'Answered from memory. No trip to the web.' },
     { outcome: 'half_on_file', words: 'Half on file', means: half, gap: only('model') ? 'model' : undefined },
-    { outcome: 'went_out', words: 'Went out for it', means: 'Nothing usable on file. A paid trip to the web.' },
+    { outcome: 'went_out', words: 'Went out for it', means: model.lanes.with.items.some((i) => i.reached && i.outcomeKey === 'went_out' && answeredWithoutSearch(i))
+      ? 'Nothing usable on file. A paid trip to the web, or a paid answer from the model without a search; each row says which.'
+      : 'Nothing usable on file. A paid trip to the web.' },
     { outcome: 'not_reused', words: 'Not reused', means: 'A matching fact is on file, but for a different company. Set aside, then researched.' },
   ];
 }
@@ -295,6 +436,7 @@ function firstWith(model, outcomeKey) {
 
 export function notesFor(model) {
   const notes = [];
+  const cache = cacheWords(model);
   const wo = (n) => model.lanes.without.items.find((i) => i.n === n && i.reached && i.ok) || null;
   const cost = (x) => (x === 0 ? 'at no cost' : 'for ' + usdSaid(x));
 
@@ -303,14 +445,20 @@ export function notesFor(model) {
     const first = 'Question ' + hit.n + ' was answered from memory in ' + secsSaid(hit.ms) + ' ' + cost(hit.costUsd) + '.';
     const paras = [first];
     const call = [first];
-    if (hit.half.tier === 'exact') paras.push('It repeats an earlier question word for word, so no model was called.');
+    if (hit.half.tier === 'exact') {
+      paras.push(hit.half.exactWording === true ? 'It repeats an earlier question word for word, so no model was called.'
+        : hit.half.exactWording === false ? 'It is an earlier question again in other words (the same key words), so no model was called.'
+          : 'It was on file from an earlier answer, so no model was called.');
+    }
     else if (hit.half.tier === 'gate') paras.push('It is worded differently from anything asked before. A small model checked that the facts on file answer it.');
     const fact = (hit.half.used || []).map((id) => model.factById.get(id)).find(Boolean);
     const filedBy = fact && isNum(fact.filedAtStep) ? model.lanes.with.items.find((i) => i.n === fact.filedAtStep && i.reached) : null;
     if (filedBy && filedBy.n < hit.n) {
       paras.push('The fact it used was filed at question ' + filedBy.n + ', which took ' + secs(filedBy.ms) + ' and ' + usd4(filedBy.costUsd) + ' to research.');
     } else if (fact) {
-      paras.push('The fact it used was already on file when this run started.');
+      const carriedOver = 'The fact it used was already on file when this run started: memory was carried over from an earlier run.';
+      paras.push(carriedOver);
+      call.push(carriedOver);
     }
     const other = wo(hit.n);
     if (other) {
@@ -326,7 +474,7 @@ export function notesFor(model) {
     const gap = half.half.gap;
     const paras = [];
     let how = 'Only the missing piece was filled in.';
-    if (gap && gap.how === 'web') how = 'Only the missing piece was looked up on the web.';
+    if (gap && gap.how === 'web') how = answeredWithoutSearch(half) ? 'Only the missing piece was filled in, ' + NO_SEARCH + '.' : 'Only the missing piece was looked up on the web.';
     else if (gap && gap.how === 'model') how = 'The small model wrote the missing piece from what it already knew, with no web search. That piece has no outside source.';
     if (gap) {
       paras.push('Question ' + half.n + '. Memory had: ' + gap.had);
@@ -360,14 +508,15 @@ export function notesFor(model) {
     } else {
       paras.push('Question ' + refusal.n + ' asked about ' + asked + '. A matching fact was on file for another company, so it was set aside and ' + asked + ' was researched fresh.');
     }
-    paras.push(NOT_A_CACHE);
+    if (cache.here) paras.push(cache.here);
+    if (cache.short) paras.push(cache.short);
     notes.push({
       kind: 'not_reused', n: refusal.n, title: 'Not reused', paras, quote,
       call: [
         'Question ' + refusal.n + ' asked about ' + asked + '. ' + (rw.many
           ? 'Matching facts were on file, but they belong to ' + rw.owners + ', so they were set aside and '
           : 'A matching fact was on file, but it belongs to ' + rw.owners + ', so it was set aside and ') + asked + ' was researched fresh.',
-        NOT_A_CACHE,
+        ...(cache.call ? [cache.call] : []),
       ],
     });
   }
@@ -377,7 +526,26 @@ export function notesFor(model) {
     const text = 'Question ' + fresh.n + ' asks for the latest, so Habitat did not look in memory and researched it fresh: ' + secs(fresh.ms) + ', ' + usd4(fresh.costUsd) + '.';
     notes.push({ kind: 'fresh_only', n: fresh.n, title: 'Memory skipped on purpose', paras: [text], call: [text], quote: null });
   }
-  return notes.sort((a, b) => a.n - b.n);
+  // A memory answer that did not match the other agent's fresh research. Kept
+  // once both agents have answered the question, since the check compares the two.
+  for (const item of model.lanes.with.items) {
+    if (!item.reached || !item.ok || !item.fromMemory) continue;
+    const check = (model.stepByN.get(item.n) || {}).check;
+    if (!check || check.agrees !== false) continue;
+    const first = 'Question ' + item.n + ' was answered from memory. Compared with the other agent’s fresh research, the two answers did not match.';
+    const paras = [first];
+    if (typeof check.note === 'string' && check.note.trim()) paras.push('The check’s note: ' + check.note.trim());
+    paras.push('Open the question to read both answers.');
+    notes.push({ kind: 'disagreed', mark: item.outcomeKey, needsBoth: true, n: item.n, title: 'A memory answer did not match', paras, call: [first], quote: null });
+  }
+  return notes.sort((a, b) => a.n - b.n || (a.kind === 'disagreed' ? 1 : -1));
+}
+
+// The step numbers of memory answers whose check said they did not match.
+export function disagreedSteps(model) {
+  return model.lanes.with.items
+    .filter((i) => i.reached && i.ok && i.fromMemory && ((model.stepByN.get(i.n) || {}).check || {}).agrees === false)
+    .map((i) => i.n);
 }
 
 // ---- The call: what is happening, beside the sheet --------------------------------
@@ -433,7 +601,9 @@ export function callFor(model, { phase, simMs, capUsd }) {
       title: AGENT_NAME[ahead] + (stopped ? ' was stopped by the cap' : ' is done'),
       lines: [
         (stopped ? 'It stopped ' + where + ': ' : '') + a.answered + ' answered in ' + secs(a.clockMs) + ' for ' + usd4(a.spentUsd) + '.',
-        AGENT_NAME[behind] + ' is still ' + (behind === 'without' ? 'researching' : 'working') + ': question ' + b.currentN + ' of ' + total + ', ' + secs(gapMs) + ' behind.',
+        ahead === 'with'
+          ? 'Fast-forwarding: Without Habitat still has ' + (b.allowed - b.doneCount) + ' ' + plural(b.allowed - b.doneCount, 'question', 'questions') + ' to go. The clocks still show its real seconds.'
+          : AGENT_NAME[behind] + ' is still working: question ' + b.currentN + ' of ' + total + ', ' + secs(gapMs) + ' behind.',
       ],
     };
   }
@@ -443,16 +613,18 @@ export function callFor(model, { phase, simMs, capUsd }) {
   let latest = null;
   for (const note of notes) {
     const idx = model.lanes.with.items.findIndex((i) => i.n === note.n);
-    if (idx > -1 && idx < w.doneCount) latest = note;
+    if (idx > -1 && idx < w.doneCount && (!note.needsBoth || idx < wo.doneCount)) latest = note;
   }
-  if (latest) return { kind: 'moment', mark: latest.kind, gap: latest.gap, n: latest.n, title: latest.title, lines: latest.call, note: latest };
+  if (latest) return { kind: 'moment', mark: latest.mark || latest.kind, gap: latest.gap, n: latest.n, title: latest.title, lines: latest.call, note: latest };
 
   // nothing noted yet: say what the two are doing, and why Habitat can cost more at first
   const lines = [];
   if (w.doneCount === 0) {
     const item = model.lanes.with.items[0];
     const ph = phaseAt(item, w.currentElapsedMs || 0);
-    if (ph.now === 'Searching the web' && ph.before.includes('Looked in memory')) {
+    if (carried > 0) {
+      lines.push('Memory starts with the ' + carried + ' ' + plural(carried, 'fact', 'facts') + ' an earlier run filed, so an answer can be on file from the first question.');
+    } else if (ph.now === 'Searching the web' && ph.before.includes('Looked in memory') && !madeNoSearch(item.half)) {
       lines.push('With Habitat looked in memory first. Nothing there answers question ' + item.n + ', so it is searching the web, like the other agent.');
     } else {
       lines.push('Both agents have started on question ' + item.n + '.');
@@ -531,16 +703,18 @@ export function memoryKinds(model) {
   const t = model.run.totals;
   const mem = model.lanes.with.items.filter((i) => i.reached && i.ok && i.fromMemory);
   const full = mem.filter((i) => i.outcomeKey === 'on_file');
-  const exact = isNum(t.with.exactRepeats) ? t.with.exactRepeats : full.filter((i) => i.half.tier === 'exact').length;
+  const exact = wordForWord(full) ?? (isNum(t.with.exactRepeats) ? t.with.exactRepeats : full.filter((i) => i.half.tier === 'exact').length);
   const gate = isNum(t.with.gateMatches) ? t.with.gateMatches : full.filter((i) => i.half.tier === 'gate').length;
   const half = mem.filter((i) => i.outcomeKey === 'half_on_file').length;
-  return { total: mem.length, exact, gate, half, other: Math.max(0, full.length - exact - gate) };
+  const rew = reworded(full);
+  return { total: mem.length, exact, reworded: rew, gate, half, other: Math.max(0, full.length - exact - rew - gate) };
 }
 
 export function memoryKindsSentence(k) {
   if (!k.total) return 'Every answer was researched';
   const parts = [];
   if (k.exact) parts.push(k.exact + ' exact ' + plural(k.exact, 'repeat', 'repeats') + ' of an earlier question');
+  if (k.reworded) parts.push(k.reworded + ' ' + plural(k.reworded, 'repeat', 'repeats') + ' of an earlier question, reworded');
   if (k.gate) parts.push(k.gate + ' matched by the small-model check');
   if (k.half) parts.push(k.half + ' half on file');
   if (k.other) parts.push(k.other + ' on file');
@@ -556,6 +730,7 @@ export function resultsOf(model) {
   const fromMemory = num(t.with.onFile) + num(t.with.halfOnFile);
   const checked = num(t.memoryAnswersChecked);
   const disagreed = checked - num(t.memoryAnswersAgreed);
+  const badSteps = disagreedSteps(model);
 
   // Every question answered by both: the file's own totals. Otherwise only
   // the questions both answered, and the page says so.
@@ -578,19 +753,18 @@ export function resultsOf(model) {
   else {
     const who = checked >= fromMemory ? (checked === 1 ? 'The 1 memory answer was' : 'All ' + checked + ' memory answers were') : checked + ' of the ' + fromMemory + ' memory answers were';
     checkDetail = who + ' checked against the other agent’s fresh research. '
-      + (disagreed === 0 ? 'None disagreed.' : disagreed + ' did not match.');
+      + (disagreed === 0 ? 'None disagreed.' : disagreed + ' did not match' + (badSteps.length ? ': ' + plural(badSteps.length, 'question ', 'questions ') + listWords(badSteps.map(String)) : '') + '.');
   }
   const cross = isNum(t.factsReusedAcrossContexts) ? t.factsReusedAcrossContexts : null;
   const crossLine = cross === null ? 'Facts reused across companies: not counted in this run.'
     : cross === 0 ? 'Facts reused across companies: 0. The company filter does not allow it.'
       : 'Facts reused across companies: ' + cross + '.';
 
-  // the not-a-cache sentence, with this run's own example when it has one
-  const refusal = firstWith(model, 'not_reused');
-  let why = NOT_A_CACHE;
-  if (refusal) {
-    why += ' On question ' + refusal.n + ' that kept ' + refusedWords(model, refusal.half.refused).kept + ' out of an answer about ' + model.askedLabel(refusal.n) + '.';
-  }
+  // why this is not a cache, in this run's own counts; a run with neither a
+  // memory answer nor a refusal has nothing to show for it, and says so
+  const cache = cacheWords(model);
+  const why = [cache.wording, cache.similar].filter(Boolean).join(' ')
+    || 'This run has no answer from memory and no fact set aside, so it shows nothing about that either way.';
 
   const r = {
     cost: {
@@ -604,9 +778,9 @@ export function resultsOf(model) {
       detail: secs(wMs) + ' with Habitat, ' + secs(woMs) + ' without' + scope,
     },
     memory: { n: fromMemory, of: num(t.with.answered), detail: memoryKindsSentence(kinds), kinds },
-    check: { n: disagreed, of: checked, detail: checkDetail, cross: crossLine },
+    check: { n: disagreed, of: checked, detail: checkDetail, cross: crossLine, steps: badSteps },
     crossContext: cross,
-    comparison: cmp, compareNote, whyNotCache: why,
+    comparison: cmp, compareNote, whyNotCache: why, cache,
     money: { withUsd: wUsd, withoutUsd: woUsd, n: cmp.all ? total : cmp.n },
   };
   r.headline = headlineOf(r);
@@ -668,13 +842,14 @@ export function suggestCap(model) {
   const total = model.questions.length;
   const at = (agent) => {
     const { allowed, byAppliedCap } = allowedCount(model.lanes[agent], capUsd);
-    if (!byAppliedCap) return 'still finish all ' + total;
-    return 'stop ' + (allowed > 0 ? 'after question ' + model.lanes[agent].items[allowed - 1].n : 'before question 1');
+    if (!byAppliedCap) return 'still finishes all ' + total;
+    return 'stops ' + (allowed > 0 ? 'after question ' + model.lanes[agent].items[allowed - 1].n : 'before question 1');
   };
   const show = capUsd >= 0.1 ? usd2(capUsd) : usd4(capUsd);
   return {
     capUsd, label: 'Try a ' + show + ' cap',
-    text: 'At ' + show + ' each, Without Habitat would ' + at('without') + ' and With Habitat would ' + at('with') + '.',
+    // present tense: what the slider does to the recorded spend, not what the real meter would do
+    text: 'At ' + show + ' each Without Habitat ' + at('without') + ' and With Habitat ' + at('with') + '.',
   };
 }
 
@@ -694,8 +869,23 @@ export function projectionBasis(model) {
     memory: { n: mem.length, usd: avg(mem.map((i) => i.costUsd)), ms: avg(mem.map((i) => i.ms)) },
     measuredShare: w.length ? mem.length / w.length : null,
   };
-  // What a researched question cost Habitat, as a multiple of what one cost the other agent.
+  // What a researched question cost Habitat, as a multiple of the other
+  // agent's average over every question. With this ratio the projection, left
+  // on the run's own numbers, is exactly the run scaled up. It is NOT a
+  // like-for-like figure (R2-40): the questions Habitat has to research are
+  // not a random sample. So the same questions are also summed for both agents
+  // (basis.same) and the page prints both figures and says which one it uses.
   basis.researchRatio = basis.researched.n && basis.without.n && basis.without.usd > 0 ? basis.researched.usd / basis.without.usd : 1;
+  const woByN = new Map(wo.map((i) => [i.n, i]));
+  const pairs = res.filter((i) => woByN.has(i.n));
+  const same = {
+    n: pairs.length,
+    withUsd: sum(pairs.map((i) => i.costUsd)), withoutUsd: sum(pairs.map((i) => woByN.get(i.n).costUsd)),
+    withMs: sum(pairs.map((i) => i.ms)), withoutMs: sum(pairs.map((i) => woByN.get(i.n).ms)),
+  };
+  same.usdRatio = same.n && same.withoutUsd > 0 ? same.withUsd / same.withoutUsd : null;
+  same.msRatio = same.n && same.withoutMs > 0 ? same.withMs / same.withoutMs : null;
+  basis.same = same;
   return basis;
 }
 
@@ -772,7 +962,10 @@ export function provenanceLines(model, speed, titleOf) {
   const lines = [];
   const models = p.models || {};
   if (model.isMock) {
-    lines.push('This run is test data. A scripted stand-in answered the questions, no API was called, and none of the numbers are real. It was made on ' + dateLong(p.recordedAt) + '.');
+    // a rehearsal did call something, only not the real API, so it does not say "no API was called"
+    lines.push(p.kind === 'rehearsal'
+      ? 'This run is test data. It is a rehearsal recorded through an address other than the real API, and none of the numbers are real. It was made on ' + dateLong(p.recordedAt) + '.'
+      : 'This run is test data. A scripted stand-in answered the questions, no API was called, and none of the numbers are real. It was made on ' + dateLong(p.recordedAt) + '.');
   } else {
     const count = isNum(p.apiMessageCount) && p.apiMessageCount > 0 ? ' (' + p.apiMessageCount + ' API messages captured)' : '';
     lines.push('The questions, answers, sources, times and costs were recorded on ' + dateLong(p.recordedAt) + ' from real API calls' + count + '. Nothing in the ledger was typed in by hand.');
@@ -791,15 +984,52 @@ export function provenanceLines(model, speed, titleOf) {
   }
   if (typeof p.note === 'string' && p.note.trim()) lines.push('The recorder’s note on this run: ' + p.note.trim());
   lines.push('The replay is time-compressed. ' + speedSentence(speed).replace(/^Replaying/, 'It plays'));
-  lines.push('The cap slider is applied to the recorded spend after the fact. Nothing is run again when you drag it.');
+  lines.push('The replay is not even all the way through: once With Habitat has finished, the rest of Without Habitat’s questions play ' + FAST_FORWARD + ' times faster again. The clocks and the totals are the recorded ones.');
+  lines.push('The cap slider is applied to the recorded spend after the fact. Nothing is run again when you drag it. ' + CAP_RULE);
   lines.push('The team projection is arithmetic on this run’s averages and on the numbers you set. It is not a measurement.');
-  lines.push('Answers are an AI agent’s research, shown with its sources. They are not advice.');
+  lines.push('Answers are an AI agent’s research. Each one says whether its pages were cited by the answer or only returned by its search, and each fact says the same. They are not advice.');
   return { lines, priceSource: !model.isMock && typeof prices.source === 'string' && /^https:\/\//.test(prices.source) ? prices.source : null };
+}
+
+// ---- Sources, worded by what they are (CONTRACT: sourcesBasis and source.basis) -----
+export function sourcesHeading(basis) {
+  if (basis === 'cited') return 'Cited by the answer';
+  if (basis === 'returned') return 'Pages the search returned (the answer cited none, so these were not checked against it)';
+  if (basis === 'memory') return 'Sources of the facts used';
+  return 'Pages listed with this answer (the run does not say whether the answer cited them)';
+}
+// For one stored fact: "Cited for this fact: cargill.com"
+export function factSourceWords(source) {
+  const s = source || {};
+  const where = s.domain || s.title || '';
+  if (s.basis === 'none' || (!where && !s.basis)) return s.kind === 'model' || s.basis === 'none' ? 'No outside source: written by the small model' : 'No source recorded';
+  if (s.basis === 'cited') return 'Cited for this fact: ' + where;
+  if (s.basis === 'answer-cited') return 'A page the same answer cited, not matched to this fact: ' + where;
+  if (s.basis === 'returned') return 'First page the search returned, not checked: ' + where;
+  return 'Page on record: ' + where;
+}
+
+// ---- The question box on a copy with no server: the recorded questions ------------
+// One recorded With Habitat step in the shape the question box draws. Nothing
+// is run: every field is the run file's own.
+export function recordedReply(model, n) {
+  const item = model.lanes.with.items.find((i) => i.n === n);
+  if (!item || !item.reached) return null;
+  const half = item.half || {};
+  const other = model.lanes.without.items.find((i) => i.n === n);
+  return {
+    recorded: true, n, status: half.status, outcome: half.outcome, tier: half.tier,
+    answer: half.answer || '', sources: half.sources || [], sourcesBasis: half.sourcesBasis,
+    used: half.used || [], refused: half.refused || [], gap: half.gap || null, why: half.why || '',
+    ms: half.ms, costUsd: half.costUsd, searches: half.searches, costEstimated: half.costEstimated,
+    researched: item.ok && !outcomeOf(half.outcome).memory, contextId: (model.questions.find((q) => q.n === n) || {}).contextId,
+    without: other && other.reached && other.ok ? { ms: other.ms, costUsd: other.costUsd } : null,
+  };
 }
 
 // ---- The question box: what one reply is called on its row ------------------------
 // Without a model nothing is ever called "On file" unless it is an exact repeat.
-const TIER_KIND = { exact: 'exact repeat', gate: 'small-model check' };
+const TIER_KIND = { gate: 'small-model check' };
 export function describeReply(r, known) {
   const hasAnswer = typeof r.answer === 'string' && r.answer.trim() !== '';
   const unlisted = known ? !known(r.contextId) : false;
@@ -819,9 +1049,10 @@ export function describeReply(r, known) {
   if (hasAnswer) {
     const out = outcomeOf(r.outcome);
     let kind = '';
-    if (r.outcome === 'on_file') kind = TIER_KIND[r.tier] || '';
-    else if (r.outcome === 'half_on_file') kind = r.gap && r.gap.how === 'web' ? 'rest from the web' : r.gap && r.gap.how === 'model' ? 'rest written by the small model' : '';
-    else if (r.outcome === 'fresh_only') kind = 'latest asked, memory skipped';
+    if (r.outcome === 'on_file') kind = r.tier === 'exact' ? exactKindOf(r) : TIER_KIND[r.tier] || '';
+    else if (r.researched && madeNoSearch(r) && (r.outcome === 'went_out' || r.outcome === 'not_reused')) kind = NO_SEARCH;
+    else if (r.outcome === 'half_on_file') kind = r.gap && r.gap.how === 'web' ? (madeNoSearch(r) ? 'rest ' + NO_SEARCH : 'rest from the web') : r.gap && r.gap.how === 'model' ? 'rest written by the small model' : '';
+    else if (r.outcome === 'fresh_only') kind = 'latest asked, memory skipped' + (r.researched && madeNoSearch(r) ? '; ' + NO_SEARCH : '');
     let sub = '';
     let cls = out.memory ? ' is-memory' : '';
     if (r.outcome === 'not_reused') { sub = 'a matching fact belongs to another company; researched fresh'; cls = ' is-refused'; }

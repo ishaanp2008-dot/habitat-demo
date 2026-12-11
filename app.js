@@ -6,9 +6,9 @@
 // The race is always a replay of a recorded run. The only live thing on the
 // page is the question box, and only when the server says it can research.
 import {
-  problems, prepare, speedFor, speedSentence, modeLine, underButtonLine,
+  problems, prepare, speedFor, modeLine, underButtonLine,
   resultsOf, projectionBasis, project, provenanceLines, factsByContext,
-  nextEntryOf, againWords, suggestCap,
+  nextEntryOf, againWords, suggestCap, raceHeadParts, factSourceWords, CAP_RULE,
 } from './js/model.js';
 import { usd4, usd2, usdRound, secs, pct1, whole, hours, plural, sigScale } from './js/format.js';
 import { $, el, setText, clear, reducedMotion, scrollToEl, focusQuietly, createAnnouncer } from './js/dom.js';
@@ -33,6 +33,7 @@ const app = {
   basis: null,
   wantStart: false,
   lastPhase: null,
+  fast: false, // the replay is fast-forwarding what is left of Without Habitat
   landed: [], // the questions With Habitat has just finished, in order, for the strip to walk
   mapModule: null, // one import, shared by the strip and the full map
   strip: { ctl: null, run: null, failed: false, queue: null },
@@ -82,6 +83,7 @@ async function boot() {
     else if (params.has('end')) skipToEnd();
     else if (app.wantStart) startRace();
     prefetchNext();
+    loadListedRuns();
   } catch (err) {
     showLoadError(err && err.userMessage ? err.userMessage : 'The recorded run did not load. Check your connection and try again.');
   }
@@ -128,7 +130,8 @@ function showRun(entry, run) {
   cap.max = String(model.maxCap);
   cap.step = String(step);
   cap.disabled = false;
-  setText($('speed-line'), speedSentence(speed).replace(' The clocks show the real seconds.', ''));
+  app.fast = false;
+  drawRaceHead();
 
   app.race = createRace({
     model, speed, announce, onChange: onRaceChange, onShowOnMap: showOnMap,
@@ -180,8 +183,56 @@ function goToRace() {
   scrollToEl($('stage'));
 }
 
+// Starting the race scrolls the stage up, which puts the meter (and, on other
+// window sizes, Pause or Skip) where the pointer already is. A second click on
+// the same spot, a slow double-click or a "did it start?" click, must not
+// change the run. So for a short while after a pointer starts the race: the
+// meter takes no input at all, and any click on the stage from a pointer that
+// has not moved is dropped. The keyboard is never held back.
+const GUARD_MS = 2500;
+const GUARD_PX = 10;
+const pointer = { x: 0, y: 0, t: -1e9 };
+const guard = { until: 0, x: 0, y: 0, moved: true, timer: 0 };
+const still = (e) => Math.abs(e.clientX - guard.x) <= GUARD_PX && Math.abs(e.clientY - guard.y) <= GUARD_PX;
+function releaseDesk() {
+  clearTimeout(guard.timer);
+  $('desk').inert = false;
+  $('desk').classList.remove('is-held');
+}
+function guardSecondClick() {
+  if (performance.now() - pointer.t > 400) return; // started from the keyboard
+  guard.until = performance.now() + GUARD_MS;
+  guard.x = pointer.x;
+  guard.y = pointer.y;
+  guard.moved = false;
+  const desk = $('desk');
+  desk.inert = true;
+  desk.classList.add('is-held'); // no hover or press until the pointer moves away
+  clearTimeout(guard.timer);
+  guard.timer = setTimeout(() => { desk.inert = false; if (guard.moved) desk.classList.remove('is-held'); }, GUARD_MS);
+}
+window.addEventListener('pointerdown', (e) => {
+  pointer.x = e.clientX; pointer.y = e.clientY; pointer.t = performance.now();
+  // a tap somewhere else (touch sends no move first) ends the hold
+  if (!guard.moved && !still(e)) { guard.moved = true; guard.until = 0; releaseDesk(); }
+}, true);
+window.addEventListener('pointermove', (e) => {
+  if (guard.moved || still(e)) return;
+  guard.moved = true;
+  guard.until = 0;
+  releaseDesk();
+}, true);
+$('stage').addEventListener('click', (e) => {
+  // detail is 0 for a click made with the keyboard
+  if (e.detail > 0 && !guard.moved && performance.now() < guard.until && still(e)) {
+    e.preventDefault();
+    e.stopPropagation();
+  }
+}, true);
+
 function startRace() {
   app.wantStart = false;
+  guardSecondClick();
   goToRace();
   if (!app.race) return;
   if (app.race.phase === 'before' || app.race.phase === 'done') app.race.start();
@@ -190,8 +241,22 @@ function startRace() {
   $('play').focus({ preventScroll: true });
 }
 
-function onRaceChange({ phase, capUsd, states }) {
+// The line beside "The race": memory carried over (when it was), the replay
+// speed, and the fast-forward while it is on.
+function drawRaceHead() {
+  const line = $('speed-line');
+  const p = raceHeadParts(app.model, app.speed, app.fast);
+  clear(line);
+  line.append(el('span', { text: p.lead }));
+  if (p.rate) line.append(' ', el('span', { class: 'speed-rate', text: p.rate }));
+}
+
+function onRaceChange({ phase, capUsd, states, fast }) {
   const { model } = app;
+  if (Boolean(fast) !== app.fast) {
+    app.fast = Boolean(fast);
+    drawRaceHead();
+  }
   const start = $('start');
   const play = $('play');
   const done = phase === 'done';
@@ -216,13 +281,16 @@ function onRaceChange({ phase, capUsd, states }) {
 
   const stops = app.race ? app.race.stopSummary() : [];
   const capped = capUsd < model.maxCap - 1e-9;
+  // The slider's rule is not the engine's, and the page says so beside it, in
+  // few words (the full sentence is in the results and under "What is real here").
   setText($('cap-note'), capped
-    ? 'Applied to the recorded spend. Nothing is run again.' + (stops.length ? ' ' + stops.join(' and ').replace(/would have been stopped/g, 'stops') + '.' : ' Neither agent reaches it.')
-    : 'Drag it down. It is applied to the recorded spend; nothing is run again.');
+    ? 'On the recorded spend, ' + (stops.length ? stops.join(' and ').replace(/would have been stopped/g, 'stops') + '.' : 'neither agent reaches it.')
+      + ' The real meter would stop them no later.'
+    : 'Drag it down. It is applied to the recorded spend; nothing is run again. The real meter is stricter: it holds back the most a call could cost.');
   drawCapTry(capUsd);
   const capNote = $('results-cap-note');
   capNote.hidden = !(done && capped && stops.length);
-  if (!capNote.hidden) setText(capNote, 'These are the totals of the whole recorded run. With your ' + usd2(capUsd) + ' cap, ' + stops.join(' and ') + '.');
+  if (!capNote.hidden) setText(capNote, 'These are the totals of the whole recorded run. With your ' + usd2(capUsd) + ' cap, ' + stops.join(' and ') + '. ' + CAP_RULE);
 
   // both views of the sheet follow what With Habitat has filed so far
   const w = states && states.with;
@@ -253,6 +321,11 @@ function drawResults() {
   fill('stat-time', pctParts(r.time.pct), r.time.word ? r.time.word + (r.time.pct === 0 ? '' : ' with Habitat') : 'time difference', r.time.detail, false);
   fill('stat-memory', ofParts(r.memory.n, r.memory.of), 'answers from memory', r.memory.detail, false);
   fill('stat-check', ofParts(r.check.n, r.check.of), 'memory answers that disagreed with fresh research', r.check.detail + ' ' + r.check.cross, false);
+  // a disagreement is the one result a reader must be able to find: each links to its row
+  const checkSub = $('stat-check').querySelector('.stat-sub');
+  for (const n of r.check.steps) {
+    checkSub.append(' ', el('button', { class: 'btn btn-small stat-open', type: 'button', text: 'Open question ' + n, on: { click: () => app.race && app.race.openDetail(n, true) } }));
+  }
   setText($('results-compare'), r.compareNote || '');
   setText($('results-scope'), r.comparison.all ? 'Totals for the whole run.' : 'One agent did not answer every question, so cost and time compare only the questions both answered.');
   const why = $('results-why');
@@ -279,12 +352,19 @@ function setupProjection() {
   const ratio = basis.researchRatio.toFixed(2);
   const money = (x) => (x.n ? usd4(x.usd) : 'no figure');
   const time = (x) => (x.n ? secs(x.ms) : 'no figure');
+  const same = basis.same;
+  const halves = app.model.lanes.with.items.filter((i) => i.reached && i.ok && i.outcomeKey === 'half_on_file').length;
+  const counting = halves > 0 && basis.memory.n > halves ? ', counting the ' + (halves === 1 ? 'one' : halves) + ' it had only half on file' : '';
   setText($('proj-formula'),
     'How it is worked out. Without Habitat: questions × your cost for one researched question. '
     + 'With Habitat: questions × [ overlap × ' + money(basis.memory) + ' + (1 − overlap) × your cost × ' + ratio + ' ]. '
-    + money(basis.memory) + ' is this run’s average answer from memory (' + basis.memory.n + ' of them). '
-    + ratio + ' is measured too: a question Habitat had to research cost it ' + ratio + ' times what one cost the other agent (' + money(basis.researched) + ' against ' + money(basis.without) + '). '
-    + 'Agent-hours use the same weights on this run’s average times: ' + time(basis.without) + ' without Habitat, ' + time(basis.memory) + ' from memory, ' + time(basis.researched) + ' researched by Habitat. '
+    + money(basis.memory) + ' is this run’s average answer from memory (' + basis.memory.n + ' of them' + counting + '). '
+    + ratio + ' is the average cost of a question Habitat researched (' + money(basis.researched) + ', ' + basis.researched.n + ' of them) over the other agent’s average for all ' + basis.without.n + ' (' + money(basis.without) + '). '
+    + (same.usdRatio !== null
+      ? 'Those are not the same questions. On the ' + same.n + ' Habitat researched, it paid ' + usd4(same.withUsd) + ' in all and the other agent paid ' + usd4(same.withoutUsd) + ', which is ' + same.usdRatio.toFixed(2) + ' like for like. The projection uses ' + ratio + ' so that, left on this run’s own numbers, it is this run scaled up. '
+      : '')
+    + 'Agent-hours use the same weights on this run’s average times: ' + time(basis.without) + ' without Habitat, ' + time(basis.memory) + ' from memory, ' + time(basis.researched) + ' researched by Habitat'
+    + (same.msRatio !== null ? ' (on those ' + same.n + ' questions: ' + secs(same.withMs) + ' against ' + secs(same.withoutMs) + ')' : '') + '. '
     + 'Arithmetic on one run’s averages, not a measurement.');
   if (!projectionWired) {
     projectionWired = true;
@@ -368,6 +448,24 @@ function drawAgain() {
   setText($('again-text'), againWords(app.model.run, run ? { ...run, title: run.title || next.title } : { title: next.title }, titleOf));
 }
 
+// Every listed run of the same kind as the one on screen (a test run is never
+// listed beside a real one), handed to the question box so a copy of the page
+// with no server can offer their recorded questions.
+async function loadListedRuns() {
+  const runs = (app.index && Array.isArray(app.index.runs) ? app.index.runs : []).filter((r) => r && r.file);
+  const kind = app.entry && app.entry.kind;
+  const out = [];
+  for (const entry of runs) {
+    if ((entry.kind || kind) !== kind && entry.id !== (app.entry && app.entry.id)) continue;
+    try {
+      const run = await loadRun(entry);
+      if (problems(run).length || run.provenance.kind !== kind) continue;
+      out.push({ title: run.title || entry.title || 'A recorded run', model: prepare(run) });
+    } catch { /* a run that does not load is simply not offered */ }
+  }
+  if (app.ask) app.ask.setRuns(out);
+}
+
 async function prefetchNext() {
   const next = nextEntry();
   if (!next) return;
@@ -399,6 +497,7 @@ function skipToEnd() {
 }
 
 function startOver() {
+  guardSecondClick();
   goToRace();
   app.race.start();
   $('play').focus({ preventScroll: true });
@@ -497,7 +596,7 @@ function drawFactList(step) {
     const ul = el('ul');
     for (const f of g.facts) {
       const s = f.source || {};
-      const from = (s.domain || s.title || 'no source recorded') + (typeof f.filedAtStep === 'number' ? (f.filedAtStep > 0 ? ', filed at question ' + f.filedAtStep : ', on file before this run') : '');
+      const from = factSourceWords(s) + (typeof f.filedAtStep === 'number' ? (f.filedAtStep > 0 ? ', filed at question ' + f.filedAtStep : ', on file before this run') : '');
       ul.append(el('li', {}, el('span', {}, el('span', { text: f.claim || '' }), el('span', { class: 'fact-src', text: from }))));
     }
     host.append(el('div', { class: 'factgroup' }, el('h3', { text: g.context.label }),
@@ -611,7 +710,7 @@ $('play').addEventListener('click', () => {
   const phase = app.race.phase;
   if (phase === 'running') app.race.pause();
   else if (phase === 'paused') app.race.resume();
-  else app.race.start();
+  else { guardSecondClick(); app.race.start(); } // the same button now says Pause: a double-click must not pause
 });
 $('skip').addEventListener('click', skipToEnd);
 $('results-skip').addEventListener('click', skipToEnd);

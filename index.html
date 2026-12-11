@@ -2,6 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
+<meta name="habitat-static" content="1">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex">
 <meta name="color-scheme" content="light">
@@ -85,7 +86,7 @@
           <input type="range" id="cap" min="0" max="2" step="0.01" value="2" disabled>
           <output id="cap-out" for="cap">$0.00</output>
         </div>
-        <p class="cap-note" id="cap-note">Drag it down. It is applied to the recorded spend; nothing is run again.</p>
+        <p class="cap-note" id="cap-note">Drag it down. It is applied to the recorded spend; nothing is run again. The real meter is stricter: it holds back the most a call could cost.</p>
         <p class="cap-try" id="cap-try" hidden><button class="btn btn-small" id="cap-try-btn" type="button">Try a lower cap</button> <span id="cap-try-text"></span></p>
       </div>
 
@@ -151,10 +152,6 @@
         <ol class="notes-list" id="notes-list"></ol>
       </div>
 
-      <div class="legend" id="legend">
-        <h3>How to read the marks</h3>
-        <dl id="legend-list"></dl>
-      </div>
     </div>
   </section>
 
@@ -284,7 +281,11 @@
             <p class="ask-note" id="ask-note"></p>
             <button class="btn btn-small" id="ask-retry" type="button" hidden>Retry</button>
           </form>
-          <p class="ask-static" id="ask-static" hidden>The question box needs the live server, and this copy of the page is running without it. Everything else on the page works.</p>
+          <div class="ask-static" id="ask-static" hidden>
+            <h3>Pick a recorded question</h3>
+            <p class="ask-static-note">This copy of the page has no server behind it, so it cannot take a typed question and nothing new is researched. Pick any recorded question to see what With Habitat did with it.</p>
+            <div class="ask-picks" id="ask-picks"></div>
+          </div>
           <table class="ledger ask-ledger" id="ask-ledger" hidden>
             <caption class="sr-only">Your questions, newest first</caption>
             <thead><tr><th scope="col" class="c-q">Your question</th><th scope="col" class="c-o">Outcome</th><th scope="col" class="c-t">Time</th><th scope="col" class="c-c">Cost</th></tr></thead>

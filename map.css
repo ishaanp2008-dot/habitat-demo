@@ -34,9 +34,15 @@
   border: 0;
 }
 
-/* The sheet is the widest thing: the questions are a strip above it, the words go below it. */
+/* The sheet is the widest thing: the questions are a strip above it, with what the chosen question
+   did right under them (so its reason is on screen when it is replayed); the fact panel goes below,
+   or beside the sheet from a laptop's width (COLS_FROM in map.js), so a chosen fact is read with
+   the sheet, above the fold and clear of the page's bottom banner. */
 .hm-under { display: grid; gap: 14px; grid-template-columns: minmax(0, 1fr); align-items: start; }
-.hm--cols .hm-under { grid-template-columns: minmax(0, 1fr) minmax(300px, 0.62fr); gap: 14px 28px; }
+.hm--cols { grid-template-columns: minmax(0, 1fr) 19rem; align-items: start; }
+.hm--cols > * { grid-column: 1 / -1; }
+.hm--cols > .hm-sheet { grid-column: 1; }
+.hm--cols > .hm-under { grid-column: 2; }
 
 /* ---------- the sheet ---------- */
 .hm-sheet {
@@ -173,8 +179,8 @@
 .hm-svg .hm-tally-num { font-size: 22px; font-weight: 700; font-stretch: 80%; fill: var(--hm-ink); }
 .hm-svg .hm-tally-num--tight { font-size: 18px; }
 
-/* ---------- caption under the sheet ---------- */
-.hm-caption { min-height: 4.4em; font-size: 15px; line-height: 1.45; }
+/* ---------- caption: between the question strip and the sheet ---------- */
+.hm-caption { min-height: 4.4em; max-width: 60rem; font-size: 15px; line-height: 1.45; }
 .hm-cap-q { font-weight: 600; }
 .hm-cap-q.hm-cap-idle { font-weight: 400; color: var(--hm-ink2); }
 .hm-cap-n {
@@ -212,7 +218,7 @@
   align-items: center;
   gap: 6px;
   min-height: 34px;
-  padding: 4px 8px 4px 7px;
+  padding: 4px 6px;
   border: 1px solid var(--hm-ink);
   border-radius: 0;
   background: var(--hm-paper);

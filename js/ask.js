@@ -7,13 +7,25 @@
 // question already answered is "On file"; a fact that belongs to another
 // company is "Not reused"; anything else is the closest facts on file, not
 // checked against the question. That last one is never drawn as "On file".
-import { describeReply, mentionsCompany, safeUrl } from './model.js';
-import { usd4, secs, plural, listWords } from './format.js';
+//
+// On a copy of the page with no server (the static export) nothing can be
+// typed: the box offers the recorded questions of every listed run instead and
+// shows each one's recorded result. Nothing is run and nothing is made up.
+import { describeReply, mentionsCompany, safeUrl, sourcesHeading, recordedReply } from './model.js';
+import { usd4, secs, plural, listWords, dateLong } from './format.js';
 import { $, el, glyph, setText, clear, sourceItem, tableRoles, focusQuietly } from './dom.js';
 
 const LIMIT = 300;
 const STATUS_URL = '../api/demo/status';
 const ASK_URL = '../api/demo/ask';
+
+// An invite link carries ?k=<code>. The page passes it on as a header and never
+// shows it; the server decides whether it is valid.
+function inviteHeaders() {
+  let k = null;
+  try { k = new URLSearchParams(location.search).get('k'); } catch { k = null; }
+  return k && /^[\w.~-]{1,128}$/.test(k) ? { 'x-demo-invite': k } : {};
+}
 
 async function getJson(url, options, timeoutMs) {
   const ctl = new AbortController();
@@ -51,6 +63,9 @@ export function createAsk({ announce, onStatus }) {
   let liveNote = '';
   let canResearch = false; // from the server's status: a typed question can be researched right now
   let rowCount = 0;
+  let runs = []; // [{ title, model }] every listed run, for the recorded questions
+  let isStatic = false;
+  const picks = $('ask-picks');
 
   const say = (text, problem = false) => {
     setText(msg, text);
@@ -99,18 +114,59 @@ export function createAsk({ announce, onStatus }) {
   }
 
   function showStatic() {
+    isStatic = true;
     form.hidden = true;
     staticCopy.hidden = false;
+    // the picked question's result sits between the note and the list of questions
+    if (table.nextElementSibling !== picks) picks.before(table);
+    setText(table.querySelector('caption'), 'The recorded questions you picked, newest first');
+    setText(table.querySelector('thead th'), 'Recorded question');
+    drawPicks();
     if (onStatus) onStatus(null);
+  }
+
+  // The recorded questions of every listed run, as choices.
+  function drawPicks() {
+    if (!isStatic) return;
+    clear(picks);
+    for (const run of runs) {
+      const list = el('ol', { class: 'ask-pick-list' });
+      for (const q of run.model.questions) {
+        if (!recordedReply(run.model, q.n)) continue; // never ran in this run: nothing recorded to show
+        list.append(el('li', {}, el('button', {
+          class: 'pickbtn', type: 'button',
+          on: { click: () => pick(run, q) },
+        }, el('span', { class: 'pick-n', text: String(q.n) }), el('span', { text: q.text }))));
+      }
+      if (list.childElementCount) picks.append(el('div', { class: 'ask-pick-group' }, el('h4', { text: run.title }), list));
+    }
+    picks.hidden = picks.childElementCount === 0;
+  }
+
+  function pick(run, q) {
+    const r = recordedReply(run.model, q.n);
+    if (!r) return;
+    const p = run.model.run.provenance || {};
+    const other = r.without ? ' Without Habitat researched the same question: ' + secs(r.without.ms) + ', ' + usd4(r.without.costUsd) + '.' : '';
+    addRow(q.text, r, {
+      model: run.model,
+      meta: 'Recorded in the run “' + run.title + '”, question ' + q.n + ', on ' + dateLong(p.recordedAt) + '. Nothing was run when you picked it.' + other,
+    });
+  }
+
+  function setRuns(list) {
+    runs = Array.isArray(list) ? list : [];
+    drawPicks();
   }
 
   // Read again after every answer, so "you have N left" is always the server's own count.
   async function checkStatus() {
-    const res = await getJson(STATUS_URL, { method: 'GET' }, 8000);
+    const res = await getJson(STATUS_URL, { method: 'GET', headers: inviteHeaders() }, 8000);
     if (!res.reached || !res.ok || !res.body || res.body.ok !== true) {
       if (!rowCount) showStatic();
       return;
     }
+    isStatic = false;
     form.hidden = false;
     staticCopy.hidden = true;
     const body = res.body;
@@ -127,20 +183,23 @@ export function createAsk({ announce, onStatus }) {
     if (canResearch) {
       liveNote = 'If the answer is on file it comes from memory. If not, it is researched live, which takes a while and costs real money. A question about any other company is researched without memory.' + perDay;
     } else {
-      liveNote = (body.live === true ? 'Live research is not available right now' : 'Live research is switched off on this server')
+      // an invite-only server says so; the page says it plainly and never shows the code
+      // status.invite: "ok", "missing" (this link carries no code), "wrong", or "unset" (none on the server)
+      liveNote = (body.invite === 'missing' ? 'Live research on this server is only for invited visitors, and the link you opened has no invite code'
+        : body.invite === 'wrong' ? 'Live research on this server is only for invited visitors, and the invite code in the link you opened is not the right one'
+          : body.live === true || body.invite === 'ok' ? 'Live research is not available right now' : 'Live research is switched off on this server')
         + ', so nothing new is researched and no model checks a typed question. Where memory cannot answer outright, the closest facts on file are listed, not checked against your question.' + perDay;
     }
     setText(note, liveNote);
   }
 
-  function factOf(id) {
-    return sessionFacts.find((f) => f.id === id) || (model && model.factById.get(id)) || null;
-  }
-
-  function addRow(question, r) {
+  // from: for a recorded question, the run it was recorded in ({ model, meta })
+  function addRow(question, r, from = null) {
     rowCount++;
     const id = 'ask-detail-' + rowCount;
-    const d = describeReply(r, model ? (ctx) => model.contextById.has(ctx) : null);
+    const of = (from && from.model) || model;
+    const factOf = (fid) => sessionFacts.find((f) => f.id === fid) || (of && of.factById.get(fid)) || null;
+    const d = describeReply(r, of ? (ctx) => of.contextById.has(ctx) : null);
     const hasAnswer = typeof r.answer === 'string' && r.answer.trim() !== '';
     const unchecked = d.mark === 'unchecked';
     const oCell = el('td', { class: 'c-o', role: 'cell' });
@@ -173,15 +232,15 @@ export function createAsk({ announce, onStatus }) {
     const refused = r.refused || [];
     if (refused.length) {
       wrap.append(el('h4', { text: 'Set aside: on file for a different company' }),
-        el('ul', {}, refused.map((x) => el('li', {}, el('span', { text: x.claim || '' }), el('span', { class: 'src-domain', text: ' Belongs to ' + (model ? model.labelOf(x.contextId) : 'another company') })))));
+        el('ul', {}, refused.map((x) => el('li', {}, el('span', { text: x.claim || '' }), el('span', { class: 'src-domain', text: ' Belongs to ' + (of ? of.labelOf(x.contextId) : 'another company') })))));
     }
     const sources = unchecked ? [] : (r.sources || []);
-    if (sources.length) wrap.append(el('h4', { text: 'Sources' }), el('ul', {}, sources.map((s) => sourceItem(s, safeUrl))));
-    const meta = [r.researched ? 'Researched live just now' : 'Nothing was researched for this'];
+    if (sources.length) wrap.append(el('h4', { text: sourcesHeading(r.sourcesBasis) }), el('ul', {}, sources.map((s) => sourceItem(s, safeUrl))));
+    const meta = [from && from.meta ? from.meta.replace(/\.$/, '') : r.researched ? 'Researched live just now' : 'Nothing was researched for this'];
     if (typeof r.searches === 'number' && r.searches > 0) meta.push(r.searches + ' web ' + plural(r.searches, 'search', 'searches'));
     if (r.costEstimated) meta.push('cost estimated, not reported by the API');
     const newFacts = Array.isArray(r.facts) ? r.facts.length : 0;
-    if (newFacts) meta.push(newFacts + ' new ' + plural(newFacts, 'fact', 'facts') + ' kept for your next question in this visit');
+    if (newFacts && !from) meta.push(newFacts + ' new ' + plural(newFacts, 'fact', 'facts') + ' kept for your next question in this visit');
     wrap.append(el('p', { class: 'meta', text: meta.join(' · ') + '.' }));
 
     const detailTr = el('tr', { class: 'detail', id, role: 'row' }, el('td', { colspan: '4', role: 'cell' }, wrap));
@@ -195,7 +254,7 @@ export function createAsk({ announce, onStatus }) {
     tbody.prepend(tr, detailTr);
     table.hidden = false;
     tableRoles(table);
-    announce('Your question: ' + d.spoken + '.');
+    announce((from ? 'Recorded question: ' : 'Your question: ') + d.spoken + '.');
     // the answer is where the reader is now
     focusQuietly(btn);
   }
@@ -209,7 +268,7 @@ export function createAsk({ announce, onStatus }) {
       : 'Looking in memory.');
     const res = await getJson(ASK_URL, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', ...inviteHeaders() },
       body: JSON.stringify({ question, sessionFacts }),
     }, 120000);
     setBusy(false);
@@ -270,5 +329,5 @@ export function createAsk({ announce, onStatus }) {
   updateCount();
   checkStatus();
 
-  return { setModel };
+  return { setModel, setRuns };
 }

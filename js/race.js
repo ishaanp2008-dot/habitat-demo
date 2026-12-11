@@ -6,13 +6,23 @@
 // With Habitat did side by side (stacked under the question on a phone).
 import {
   AGENTS, AGENT_NAME, stateAt, allowedCount, notesFor, callFor, levelLine, phaseAt, rowWords,
-  spokenOutcome, verdictOf, legendFor, safeUrl,
+  spokenOutcome, verdictOf, safeUrl, boostAt, simAtPlay, sourcesHeading, factSourceWords, madeNoSearch,
 } from './model.js';
 import { usd4, usd2, secs, whole, plural } from './format.js';
 import { $, el, glyph, setText, clear, sourceItem, reducedMotion, tableRoles } from './dom.js';
 
+// Tier "exact" is said by the step's exactWording, never by the tier alone.
+const EXACT_WORDS = {
+  true: 'Exact repeat: the same question had already been answered in the same words, so no model was called.',
+  false: 'Same question, reworded: an earlier question with the same key words had been answered, so no model was called.',
+  missing: 'On file: answered before, so no model was called.',
+};
+// A research call that made no web search is still paid, but it did not go to the web.
+const NO_SEARCH_WORDS = {
+  research: 'Research: answered by the model without a search. The research call made no web search; it is still paid.',
+  web: 'Partial hit: memory had part of the answer; the missing part was answered by the model without a search.',
+};
 const TIER_WORDS = {
-  exact: 'Exact repeat: the same question had already been answered in the same words, so no model was called.',
   gate: 'Small-model check: a small model checked that the facts on file answer the question.',
   research: 'Research: a full lookup on the web.',
 };
@@ -20,7 +30,7 @@ const GAP_WORDS = {
   web: 'Partial hit: memory had part of the answer, so only the missing part was looked up on the web.',
   model: 'Partial hit: memory had part of the answer. The small model wrote the missing part from what it already knew, with no web search.',
 };
-const NOTE_CLASS = { on_file: 'note-memory', half_on_file: 'note-memory', not_reused: 'note-refusal', fresh_only: '' };
+const NOTE_CLASS = { on_file: 'note-memory', half_on_file: 'note-memory', not_reused: 'note-refusal', fresh_only: '', disagreed: 'note-disagreed' };
 const SHORT_NAME = { without: 'Without', with: 'With' };
 const COUNT_UP_MS = 420;
 const easeOut = (k) => 1 - (1 - k) * (1 - k);
@@ -87,7 +97,7 @@ export function createRace({ model, speed, announce, onChange, onLand, onShowOnM
     const detailTd = el('td', { colspan: '8', role: 'cell' });
     const detailTr = el('tr', { class: 'detail', id, role: 'row', hidden: true }, detailTd);
     tbody.append(tr, detailTr);
-    return { n, tr, btn, cells, detailTr, detailTd };
+    return { n, tr, btn, cells, detailTr, detailTd, disagree: null };
   }
 
   // ---- notes kept under the ledger ----
@@ -96,7 +106,7 @@ export function createRace({ model, speed, announce, onChange, onLand, onShowOnM
   clear(notesList);
   const noteEls = notes.map((note) => {
     const li = el('li', { class: 'note ' + NOTE_CLASS[note.kind], hidden: true },
-      el('p', { class: 'note-head' }, glyph(note.kind, { gap: note.gap }), el('span', { text: note.title })));
+      el('p', { class: 'note-head' }, glyph(note.mark || note.kind, { gap: note.gap }), el('span', { text: note.title })));
     note.paras.forEach((text, i) => {
       li.append(el('p', { text }));
       if (i === 0 && note.quote) li.append(el('blockquote', { text: note.quote }));
@@ -105,15 +115,6 @@ export function createRace({ model, speed, announce, onChange, onLand, onShowOnM
     notesList.append(li);
     return { note, li };
   });
-
-  // ---- the legend, in this run's own words ----
-  const legendList = $('legend-list');
-  clear(legendList);
-  for (const item of legendFor(model)) {
-    legendList.append(el('div', {},
-      el('dt', {}, glyph(item.outcome, { gap: item.gap }), el('span', { text: item.words })),
-      el('dd', { text: item.means })));
-  }
 
   // ---- the call beside the sheet ----
   const call = $('call');
@@ -201,6 +202,7 @@ export function createRace({ model, speed, announce, onChange, onLand, onShowOnM
       }
       cell.key = key;
       clear(cell.o);
+      if (a.agent === 'with') row.disagree = null;
       cell.words = el('span', { text: ph.now });
       cell.o.append(who(a.agent), el('span', { class: 'o-main' }, cell.words));
       setText(cell.t, reduced ? '' : secs(st.currentElapsedMs));
@@ -212,6 +214,7 @@ export function createRace({ model, speed, announce, onChange, onLand, onShowOnM
     if (cell.key === full) return;
     cell.key = full;
     clear(cell.o);
+    if (a.agent === 'with') row.disagree = null;
     cell.o.append(who(a.agent));
     let cls = ' is-' + key;
     if (key === 'pending') {
@@ -228,9 +231,14 @@ export function createRace({ model, speed, announce, onChange, onLand, onShowOnM
       const r = rowWords(model, item);
       const main = el('span', { class: 'o-main' }, glyph(a.agent === 'with' ? item.outcomeKey : 'went_out', { gap: item.half && item.half.gap && item.half.gap.how === 'model' ? 'model' : undefined }),
         el('span', { class: 'o-words', text: r.words }));
-      if (a.agent === 'with' && r.kind) main.append(el('span', { class: 'o-kind', text: r.kind }));
+      if (r.kind && (a.agent === 'with' || r.noSearch)) main.append(el('span', { class: 'o-kind', text: r.kind }));
       cell.o.append(main);
       if (a.agent === 'with' && r.sub) cell.o.append(el('span', { class: 'o-sub', text: r.sub }));
+      if (a.agent === 'with' && r.disagreed) {
+        // shown once both agents have answered the question: the check compares the two
+        row.disagree = el('span', { class: 'o-sub o-disagree', text: 'did not match fresh research', hidden: true });
+        cell.o.append(row.disagree);
+      }
       if (item.fromMemory) cls += ' is-memory';
       if (a.agent === 'with' && item.outcomeKey === 'not_reused') cls += ' is-refused';
       setText(cell.t, secs(item.ms));
@@ -297,7 +305,8 @@ export function createRace({ model, speed, announce, onChange, onLand, onShowOnM
     }
     setText(a.spent, usd4(a.shownSpent));
     // spend for each answer, so two agents at different places can be compared
-    setText(a.per, st.answered > 0 ? 'Spent, ' + usd4(st.spentUsd / st.answered) + ' an answer' : 'Spent');
+    const each = st.answered > 0 ? st.spentUsd / st.answered : 0;
+    setText(a.per, st.answered > 0 ? 'Spent, ' + (each > 0 && each < 0.00005 ? 'under $0.0001' : usd4(each)) + ' an answer' : 'Spent');
 
     const stepClock = st.doneCount > 0 ? a.lane.items[st.doneCount - 1].end : 0;
     setText(a.time, secs(reduced && st.phase === 'working' ? stepClock : st.clockMs));
@@ -332,6 +341,7 @@ export function createRace({ model, speed, announce, onChange, onLand, onShowOnM
       const reached = keys.some((k) => k === 'working' || k === 'done');
       const cls = 'row' + (reached ? ' is-reached' : ' is-pending') + (openN === row.n ? ' is-open' : '');
       if (row.tr.className !== cls) row.tr.className = cls;
+      if (row.disagree) row.disagree.hidden = !keys.every((k) => k === 'done');
       const can = keys.includes('done') || openN === row.n;
       if (row.btn.disabled === can) row.btn.disabled = !can;
     }
@@ -340,7 +350,7 @@ export function createRace({ model, speed, announce, onChange, onLand, onShowOnM
     let shown = 0;
     for (const { note, li } of noteEls) {
       const idx = ui.with.lane.items.findIndex((i) => i.n === note.n);
-      const show = idx > -1 && idx < withDone;
+      const show = idx > -1 && idx < withDone && (!note.needsBoth || idx < states.without.doneCount);
       li.hidden = !show;
       if (show) shown++;
     }
@@ -354,11 +364,12 @@ export function createRace({ model, speed, announce, onChange, onLand, onShowOnM
 
     drawCall(states);
 
-    const key = [phase, capUsd, states.without.phase, states.without.doneCount, states.with.phase, states.with.doneCount].join('|');
+    const fast = phase === 'running' && simMs !== null && boostAt(model, simMs, capUsd) > 1;
+    const key = [phase, capUsd, states.without.phase, states.without.doneCount, states.with.phase, states.with.doneCount, fast].join('|');
     if (key !== changeKey) {
       changeKey = key;
       if (openN !== null) renderDetails();
-      onChange({ phase, capUsd, states, live });
+      onChange({ phase, capUsd, states, live, fast });
     }
     return states;
   }
@@ -373,7 +384,7 @@ export function createRace({ model, speed, announce, onChange, onLand, onShowOnM
     const dt = Math.max(0, Math.min(now - lastFrame, 1000));
     lastFrame = now;
     playMs += dt;
-    simMs = playMs * speed.factor;
+    simMs += dt * speed.factor * boostAt(model, simMs, capUsd);
     const states = draw(true);
     const counting = AGENTS.some((a) => ui[a].anim);
     if (finished(states) && !counting) { finish(); return; }
@@ -395,7 +406,7 @@ export function createRace({ model, speed, announce, onChange, onLand, onShowOnM
   function factLine(fact) {
     const li = el('li', {}, el('span', { text: fact.claim || '' }));
     const s = fact.source || {};
-    if (s.domain || s.title) li.append(el('span', { class: 'src-domain', text: ' ' + (s.domain || s.title) }));
+    li.append(el('span', { class: 'src-domain', text: ' ' + factSourceWords(s) }));
     return li;
   }
 
@@ -436,7 +447,7 @@ export function createRace({ model, speed, announce, onChange, onLand, onShowOnM
     }
 
     const sources = half.sources || [];
-    if (sources.length) wrap.append(el('h4', { text: 'Sources' }), el('ul', {}, sources.map((s) => sourceItem(s, safeUrl))));
+    if (sources.length) wrap.append(el('h4', { text: sourcesHeading(half.sourcesBasis) }), el('ul', {}, sources.map((s) => sourceItem(s, safeUrl))));
 
     if (agent === 'with') {
       const step = model.stepByN.get(n) || {};
@@ -453,7 +464,10 @@ export function createRace({ model, speed, announce, onChange, onLand, onShowOnM
     if (half.costEstimated) meta.push('cost estimated, not reported by the API');
     if (meta.length) wrap.append(el('p', { class: 'meta', text: meta.join(' · ') }));
     if (agent === 'with') {
-      const tier = half.tier === 'gap-fill' ? (GAP_WORDS[half.gap && half.gap.how] || 'Partial hit: memory had part of the answer, so only the missing part was filled in.') : TIER_WORDS[half.tier];
+      const how = half.gap && half.gap.how;
+      const tier = half.tier === 'exact' ? EXACT_WORDS[typeof half.exactWording === 'boolean' ? String(half.exactWording) : 'missing']
+        : half.tier === 'gap-fill' ? ((how === 'web' && madeNoSearch(half) ? NO_SEARCH_WORDS.web : GAP_WORDS[how]) || 'Partial hit: memory had part of the answer, so only the missing part was filled in.')
+          : half.tier === 'research' && madeNoSearch(half) ? NO_SEARCH_WORDS.research : TIER_WORDS[half.tier];
       if (tier) wrap.append(el('p', { class: 'meta', text: tier }));
     }
     if (Array.isArray(half.phases) && half.phases.length && agent === 'with') {
@@ -527,7 +541,7 @@ export function createRace({ model, speed, announce, onChange, onLand, onShowOnM
   function seek(playSeconds) {
     cancelAnimationFrame(raf);
     playMs = Math.max(0, Math.min(speed.playMs, playSeconds * 1000));
-    simMs = playMs * speed.factor;
+    simMs = simAtPlay(model, speed, playMs, capUsd);
     phase = 'paused';
     draw(false);
   }
@@ -540,7 +554,6 @@ export function createRace({ model, speed, announce, onChange, onLand, onShowOnM
     for (const t of timers) clearTimeout(t);
     clear(tbody);
     clear(notesList);
-    clear(legendList);
     call.classList.remove('is-fresh');
   }
 

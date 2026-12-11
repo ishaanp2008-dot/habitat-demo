@@ -10,7 +10,7 @@ const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July',
 export const OUTCOMES = {
   on_file: { word: 'On file', means: 'answered from memory, no trip to the web' },
   half_on_file: { word: 'Half on file', means: 'memory had part; only the missing piece was looked up on the web' },
-  went_out: { word: 'Went out for it', means: 'nothing on file, so a paid trip to the open web' },
+  went_out: { word: 'Went out for it', means: 'nothing on file answered it, so a paid trip to the open web' },
   not_reused: { word: 'Not reused', means: 'a matching fact belongs to another company, so it stayed there' },
   fresh_only: { word: 'Went out for it', sub: 'latest asked, memory skipped', means: 'the question asks for the latest, so memory was skipped on purpose' },
 };
@@ -22,6 +22,10 @@ const HALF_MODEL = 'memory had part; the small model wrote the rest from what it
 export function meansOf(model, outcome) {
   const o = OUTCOMES[outcome];
   if (!o) return '';
+  if (outcome === 'went_out') {
+    const k = model.steps.filter((s) => s.outcome === 'went_out' && s.noSearch).length;
+    return k ? o.means + ', or ' + NO_SEARCH + ' (' + k + ')' : o.means;
+  }
   if (outcome !== 'half_on_file') return o.means;
   const halves = model.steps.filter((s) => s.outcome === 'half_on_file');
   const web = halves.filter((s) => s.goesOut).length;
@@ -30,16 +34,22 @@ export function meansOf(model, outcome) {
   return 'memory had part; the missing piece was looked up on the web (' + web + ') or written by the small model with no web search (' + (halves.length - web) + ')';
 }
 
-// Paid trips to the open web so far, counted from the run: every answered Without Habitat
-// question is one (it researches every time); a With Habitat question is one when its trail
-// leaves the sheet. The same definition as the scale bar's "one trip to the web".
+// A trip to the open web needs a web search. A research call that made none (searches: 0) was
+// answered by the model from what it already knew: still paid, but no trip. A half without the
+// count (hand-made data; every run file has it) keeps its outcome's meaning.
+export const searched = (half) => !(half && typeof half.searches === 'number' && half.searches <= 0);
+export const NO_SEARCH = 'answered by the model without a search';
+
+// Paid trips to the open web so far, counted from the run: an answered Without Habitat question
+// is one when it searched; a With Habitat question is one when its trail leaves the sheet. The
+// same definition as the scale bar's "one trip to the web".
 export function tripsSoFar(model, withDone, withoutDone) {
   const upTo = (x) => (x == null ? Infinity : x);
   let w = 0;
   let wo = 0;
   for (const s of model.steps) {
     if (s.n <= upTo(withDone) && s.goesOut) w += 1;
-    if (s.n <= upTo(withoutDone) && s.without && s.without.status === 'ok') wo += 1;
+    if (s.n <= upTo(withoutDone) && s.without && s.without.status === 'ok' && searched(s.without)) wo += 1;
   }
   return { with: w, without: wo };
 }
@@ -193,9 +203,11 @@ export function normalizeRun(run) {
       used,
       filed,
       refused,
-      // A half-on-file step whose gap was filled by the model made no web trip.
-      goesOut: outcome === 'went_out' || outcome === 'not_reused' || outcome === 'fresh_only'
-        || (outcome === 'half_on_file' && !(gap && gap.how === 'model')),
+      // A half-on-file step whose gap was filled by the model made no web trip, nor did a
+      // research call that made no web search.
+      goesOut: (outcome === 'went_out' || outcome === 'not_reused' || outcome === 'fresh_only'
+        || (outcome === 'half_on_file' && !(gap && gap.how === 'model'))) && searched(w),
+      noSearch: !!outcome && outcome !== 'on_file' && !(outcome === 'half_on_file' && gap && gap.how === 'model') && !searched(w),
       why: w ? str(w.why) : '',
       with: w,
       without: wo,
@@ -211,8 +223,8 @@ export function normalizeRun(run) {
   const trips = [];
   const lookups = [];
   for (const s of steps) {
-    if (s.without && s.without.status === 'ok') trips.push(s.without);
-    if (s.with && s.outcome && s.outcome !== 'on_file' && s.outcome !== 'half_on_file') trips.push(s.with);
+    if (s.without && s.without.status === 'ok' && searched(s.without)) trips.push(s.without);
+    if (s.with && s.outcome && s.outcome !== 'on_file' && s.outcome !== 'half_on_file' && s.goesOut) trips.push(s.with);
     if (s.with && s.outcome === 'on_file') lookups.push(s.with);
   }
 
@@ -222,7 +234,9 @@ export function normalizeRun(run) {
   return {
     id: str(src.id),
     title: str(src.title),
-    mock: prov.kind === 'mock',
+    // A rehearsal (recorded through an endpoint other than the Anthropic API) is test data too,
+    // labeled on the sheet the same way as a scripted run.
+    mock: prov.kind === 'mock' || prov.kind === 'rehearsal',
     kind: str(prov.kind),
     recorded: dateLong(prov.recordedAt),
     memoryAtStart: str(prov.memoryAtStart),

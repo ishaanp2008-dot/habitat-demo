@@ -13,5 +13,6 @@
    "file": "mock-warm.json"
   }
  ],
- "default": "mock-cold"
+ "default": "mock-cold",
+ "static": true
 }
