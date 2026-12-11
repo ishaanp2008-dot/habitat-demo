@@ -1,18 +1,18 @@
 {
  "runs": [
   {
-   "id": "mock-cold",
-   "title": "First day: memory starts empty (test data)",
-   "kind": "mock",
-   "file": "mock-cold.json"
+   "id": "cold-2026-12-11",
+   "title": "First day: memory starts empty",
+   "kind": "live-api",
+   "file": "cold-2026-12-11.json"
   },
   {
-   "id": "mock-warm",
-   "title": "Second day: memory carried over (test data)",
-   "kind": "mock",
-   "file": "mock-warm.json"
+   "id": "warm-2026-12-11",
+   "title": "Second day: memory carried over",
+   "kind": "live-api",
+   "file": "warm-2026-12-11.json"
   }
  ],
- "default": "mock-cold",
+ "default": "cold-2026-12-11",
  "static": true
 }

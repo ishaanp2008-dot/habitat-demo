@@ -6,7 +6,7 @@
 import { el, clear } from './dom.js';
 import { hueClass } from './states.js';
 
-const MODES = { open: 'hero', run: 'race', ask: 'ask' };
+const MODES = { open: 'hero', run: 'race', ask: 'ask', next: 'rest' };
 
 // "acknowledge receipt of a claim" from "In Texas, an insurer must acknowledge receipt of a claim within 15 days ..."
 export function topicOf(claim) {

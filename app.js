@@ -18,7 +18,7 @@ const body = document.body;
 
 // ---- the centerpiece ---------------------------------------------------------------
 const center = createCenterpiece({
-  slots: { open: $('slot-open'), run: $('slot-run'), ask: $('slot-ask') },
+  slots: { open: $('slot-open'), run: $('slot-run'), ask: $('slot-ask'), next: $('slot-next') },
   reducedMotion: reducedMotion(),
 });
 
@@ -73,17 +73,18 @@ function showDay(i, { keepScroll = true } = {}) {
   const test = m.isMock;
   $('teststrip').hidden = !test;
   document.documentElement.classList.toggle('has-strip', test);
+  // a test run says so once, in the strip; a recorded run names its date and models in the bar
   const badge = $('run-badge');
-  badge.hidden = false;
   const p = m.run.provenance;
   const models2 = p.models || {};
-  badge.textContent = test ? 'Test data' : 'Recorded ' + dateLong(p.recordedAt) + (models2.research ? ' · ' + [models2.research, models2.helper].filter(Boolean).join(', ') : '');
-  $('tb-tag').textContent = 'Demo';
+  badge.hidden = test;
+  badge.textContent = test ? '' : 'Recorded ' + dateLong(p.recordedAt) + (models2.research ? ' · ' + [models2.research, models2.helper].filter(Boolean).join(', ') : '');
   const n = m.run.contexts.length;
-  $('open-kicker').textContent = 'Demo · insurance claims rules, ' + n + ' states';
-  const start = visibleFactIds(m, 0);
-  $('open-count').textContent = 'Company brain · ' + start.length + ' facts on file';
-  center.setRun(m, start);
+  $('open-kicker').textContent = 'Insurance claims rules in ' + n + ' states';
+  // the opening shows the brain as it stands after the selected run
+  const end = visibleFactIds(m, m.lanes.with.reachedCount);
+  $('open-count').textContent = 'Company brain · ' + end.length + ' facts on file after ' + (i > 0 ? 'day two' : 'day one');
+  center.setRun(m, end);
   dash.load(m);
   ask.setRun(m);
   void keepScroll;
@@ -100,7 +101,7 @@ const io = new IntersectionObserver((entries) => {
   for (const a of document.querySelectorAll('#steps a')) {
     if (a.dataset.step === best) a.setAttribute('aria-current', 'step'); else a.removeAttribute('aria-current');
   }
-  const slotOf = ['open', 'run', 'ask'];
+  const slotOf = ['open', 'run', 'ask', 'next'];
   let host = null;
   let hostV = 0;
   for (const id of slotOf) { const v = ratios.get(id) || 0; if (v > hostV) { hostV = v; host = id; } }
@@ -142,7 +143,7 @@ center.on('pick', (x) => {
 });
 
 // ---- boot ----------------------------------------------------------------------------
-dash = createDash({ center, announce, onEnd: () => {}, onFilter: () => center.focusState(null) });
+dash = createDash({ center, announce, onEnd: () => {}, onFilter: () => center.focusState(null), getOther: () => models[day === 0 ? 1 : 0] || null });
 ask = createAsk({ center, getModel: () => models[day], getRuns: () => models });
 
 loadRuns().then((ms) => {
@@ -156,6 +157,8 @@ loadRuns().then((ms) => {
   const cap = parseFloat(params.get('cap'));
   if (Number.isFinite(cap)) dash.setCap(cap);
   const screen = params.get('screen');
+  // solo=1 (stills only): show just that screen at the top, so a headless screenshot needs no scrolling
+  if (screen && $(screen) && params.get('solo') === '1') for (const sec of sections) if (sec.id !== screen) sec.hidden = true;
   const at = params.get('at');
   if (at === 'end') dash.skipEnd();
   else if (at && /^\d+$/.test(at)) dash.atStep(Number(at));

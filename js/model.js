@@ -119,7 +119,7 @@ export function prepare(run, earlier) {
     with: buildLane(run, 'with', questions, stepByN),
   };
   const maxCap = Math.max(num(lanes.without.capUsd), num(lanes.with.capUsd));
-  const labelOf = (id) => (contextById.get(id) ? contextById.get(id).label : 'another company');
+  const labelOf = (id) => (contextById.get(id) ? contextById.get(id).label : 'another state');
   const qByN = new Map(questions.map((q) => [q.n, q]));
   return {
     run, questions, stepByN, contextById, factById, lanes, maxCap, labelOf,
@@ -287,7 +287,7 @@ export function underButtonLine(model, speed) {
 
 const PHASE_NOW = {
   'Looked in memory': 'Looking in memory',
-  'Set aside facts from another company': 'Setting aside another company’s facts',
+  'Set aside facts from another state': 'Setting aside another state’s facts',
   'Checked the facts on file': 'Checking the facts on file',
   'Researched on the web': 'Searching the web',
   'Answered by the research model (no web search)': 'Answering with the research model (no web search)',
@@ -349,7 +349,7 @@ function refusedOwners(model, refused) {
 function refusedWords(model, refused) {
   const owners = refusedOwners(model, refused);
   const many = (refused || []).length > 1;
-  if (!owners) return { matched: 'A fact on file for another company matched.', kept: 'another company’s fact', many: false, owners: 'another company' };
+  if (!owners) return { matched: 'A fact on file for another state matched.', kept: 'another state’s fact', many: false, owners: 'another state' };
   return many
     ? { matched: 'Facts on file for ' + owners + ' matched.', kept: 'facts about ' + owners, many, owners }
     : { matched: 'A ' + owners + ' fact matched.', kept: 'a ' + owners + ' fact', many, owners };
@@ -358,7 +358,7 @@ function refusedWords(model, refused) {
 // ---- Why this is not a cache, in this run's own numbers ---------------------------
 // Habitat keeps facts, not answers: the lead says so only with a memory answer
 // built from facts that two or more different questions filed, then the half
-// on file and the latest skipped, then the company check, then the counts. The
+// on file and the latest skipped, then the state check, then the counts. The
 // exact-wording count is taken from the question texts (and the carried-over
 // run's, when the page has it), never from what Habitat's own tier answered.
 // A count the run does not carry is left out, never guessed.
@@ -433,13 +433,13 @@ export function cacheWords(model) {
   if (refusal) {
     const rw = refusedWords(model, refusal.half.refused);
     const asked = model.askedLabel(refusal.n);
-    const named = rw.owners !== 'another company';
+    const named = rw.owners !== 'another state';
     const fact = rw.many ? 'facts filed for ' + rw.owners : 'a fact filed for ' + rw.owners;
     const that = !named ? 'that fact' : rw.many ? 'those ' + rw.owners + ' facts' : 'that ' + rw.owners + ' fact';
     // the call beside the sheet has room for two lines here; the line before it says the fact was set aside
     call = 'A semantic cache or a vector search would have used ' + that + '.';
     similar = 'On question ' + refusal.n + ', about ' + asked + ', Habitat’s lookup found ' + fact + '. A semantic cache or a plain vector search matches on wording alone, so it would have used '
-      + (rw.many ? 'those facts' : 'that fact') + '. Habitat checked which company ' + (rw.many ? 'they belong' : 'it belongs') + ' to, set ' + (rw.many ? 'them' : 'it') + ' aside and researched ' + asked + '.';
+      + (rw.many ? 'those facts' : 'that fact') + '. Habitat checked which state ' + (rw.many ? 'they belong' : 'it belongs') + ' to, set ' + (rw.many ? 'them' : 'it') + ' aside and researched ' + asked + '.';
   }
   return { exact, gate, half, verbatim: verbatim.length, fromMemory: mem.length, total, setAside: setAside.length, refusalN: refusal ? refusal.n : null, lead: lead.join(' '), wording, similar, call };
 }
@@ -461,7 +461,7 @@ export function legendFor(model) {
     { outcome: 'went_out', words: 'Went out for it', means: model.lanes.with.items.some((i) => i.reached && i.outcomeKey === 'went_out' && answeredWithoutSearch(i))
       ? 'Nothing usable on file. A paid trip to the web, or a paid answer from the model without a search; each row says which.'
       : 'Nothing usable on file. A paid trip to the web.' },
-    { outcome: 'not_reused', words: 'Not reused', means: 'A matching fact is on file, but for a different company. Set aside, then researched.' },
+    { outcome: 'not_reused', words: 'Not reused', means: 'A matching fact is on file, but for a different state. Set aside, then researched.' },
   ];
 }
 
@@ -545,7 +545,7 @@ export function notesFor(model) {
       quote = refused[0].claim || null;
       paras.push((rw.many ? 'They were' : 'It was') + ' set aside, and ' + asked + ' was researched fresh.');
     } else {
-      paras.push('Question ' + refusal.n + ' asked about ' + asked + '. A matching fact was on file for another company, so it was set aside and ' + asked + ' was researched fresh.');
+      paras.push('Question ' + refusal.n + ' asked about ' + asked + '. A matching fact was on file for another state, so it was set aside and ' + asked + ' was researched fresh.');
     }
     notes.push({
       kind: 'not_reused', n: refusal.n, title: 'Not reused', paras, quote,
@@ -793,9 +793,9 @@ export function resultsOf(model) {
       + (disagreed === 0 ? 'None disagreed.' : disagreed + ' did not match' + (badSteps.length ? ': ' + plural(badSteps.length, 'question ', 'questions ') + listWords(badSteps.map(String)) : '') + '.');
   }
   const cross = isNum(t.factsReusedAcrossContexts) ? t.factsReusedAcrossContexts : null;
-  const crossLine = cross === null ? 'Facts reused across companies: not counted in this run.'
-    : cross === 0 ? 'Facts reused across companies: 0. The company filter does not allow it.'
-      : 'Facts reused across companies: ' + cross + '.';
+  const crossLine = cross === null ? 'Facts reused across states: not counted in this run.'
+    : cross === 0 ? 'Facts reused across states: 0. The state filter does not allow it.'
+      : 'Facts reused across states: ' + cross + '.';
 
   // why this is not a cache, in this run's own counts; a run with neither a
   // memory answer nor a refusal has nothing to show for it, and says so
@@ -987,7 +987,7 @@ export function againWords(current, next, titleOf) {
     else text += ' A different set of ' + n + ' questions: ' + repeats + ' ' + plural(repeats, 'repeats', 'repeat') + ' a question from this run word for word.';
   }
   const start = next && next.provenance ? memoryStartWords(next.provenance.memoryAtStart, titleOf) : null;
-  if (start === 'empty') text += ' Memory starts empty, so the first question about each company has to be researched.';
+  if (start === 'empty') text += ' Memory starts empty, so the first question about each state has to be researched.';
   else if (start) text += ' Memory starts ' + start + ', so an answer can be on file from the first question.';
   return text;
 }
@@ -1036,7 +1036,7 @@ export function sourcesHeading(basis) {
   if (basis === 'memory') return 'Sources of the facts used';
   return 'Pages listed with this answer (the run does not say whether the answer cited them)';
 }
-// For one stored fact: "Cited for this fact: cargill.com"
+// For one stored fact: "Cited for this fact: example.test"
 export function factSourceWords(source) {
   const s = source || {};
   const where = s.domain || s.title || '';
@@ -1079,7 +1079,7 @@ export function describeReply(r, known) {
     return { words: 'Closest facts on file', sub: 'not checked against your question', mark: 'unchecked', kind: '', cls: ' is-unchecked', spoken: 'closest facts on file, not checked against your question' };
   }
   if (r.outcome === 'not_reused' && !r.researched) {
-    return { words: 'Not reused', sub: 'a matching fact belongs to another company; nothing was researched', mark: 'not_reused', kind: '', cls: ' is-refused', spoken: 'Not reused' };
+    return { words: 'Not reused', sub: 'a matching fact belongs to another state; nothing was researched', mark: 'not_reused', kind: '', cls: ' is-refused', spoken: 'Not reused' };
   }
   if (r.outcome === 'fresh_only' && !hasAnswer) {
     return { words: 'Not answered', sub: 'asks for the latest, which needs fresh research', mark: null, kind: '', cls: '', spoken: 'not answered, it needs fresh research' };
@@ -1093,8 +1093,8 @@ export function describeReply(r, known) {
     else if (r.outcome === 'fresh_only') kind = 'memory skipped' + (r.researched && madeNoSearch(r) ? '; ' + NO_SEARCH : '');
     let sub = '';
     let cls = out.memory ? ' is-memory' : '';
-    if (r.outcome === 'not_reused') { sub = 'a matching fact belongs to another company; researched fresh'; cls = ' is-refused'; }
-    else if (unlisted && r.researched) sub = 'memory was not used: this company is not on file here';
+    if (r.outcome === 'not_reused') { sub = 'a matching fact belongs to another state; researched fresh'; cls = ' is-refused'; }
+    else if (unlisted && r.researched) sub = 'memory was not used: this state is not on file here';
     return { words: out.words, sub, mark: OUTCOME_MARK[r.outcome] || 'went_out', kind, cls, spoken: out.words };
   }
   return { words: 'Not answered', sub: r.researched === false ? 'nothing on file, not researched' : 'no answer came back', mark: null, kind: '', cls: '', spoken: 'not answered' };
@@ -1105,18 +1105,18 @@ const OUTCOME_MARK = { on_file: 'on_file', half_on_file: 'half_on_file', went_ou
 
 const squash = (s) => String(s || '').toLowerCase().replace(/[^a-z0-9]+/g, '');
 
-// A loose check that a typed question names one of the run's companies.
+// A loose check that a typed question names one of the run's states.
 // The server has the last word; this only saves an obviously wasted request
 // when the server cannot research anything.
-export function mentionsCompany(question, contexts) {
+export function mentionsState(question, contexts) {
   const q = squash(question);
   return contexts.some((c) => {
-    const first = squash(String(c.label || '').split(/\s+/)[0]);
-    return first.length >= 3 && q.includes(first);
+    const name = squash(c.label);
+    return name.length >= 3 && q.includes(name);
   });
 }
 
-// Facts grouped by company, for the text version of the map.
+// Facts grouped by state, for a text version of the brain.
 export function factsByContext(model, uptoStep = null) {
   return model.run.contexts.map((c) => ({
     context: c,

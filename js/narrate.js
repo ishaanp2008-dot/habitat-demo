@@ -133,7 +133,10 @@ export function withSentence(model, n) {
   if (h.status !== 'ok') return { text: 'With Habitat could not answer question ' + n + '.', tone: 'plain', k };
   if (k === 'web') {
     if (!state) return { text: 'Question ' + n + ' names no state, so Habitat does not use the brain and ' + how.replace('answers it', 'answers').replace('researches it once', 'researches it') + '.', tone: 'web', k };
-    return { text: 'Nothing on file for ' + state + ' yet. Habitat ' + how + (filed ? ' and files ' + filed + ' ' + plural(filed, 'fact', 'facts') : '') + '.', tone: 'web', k };
+    // facts for this state filed before this step (or carried over) that did not answer it
+    const had = model.run.facts.filter((f) => f.contextId === q.contextId && isNum(f.filedAtStep) && f.filedAtStep < n).length;
+    const lead = had ? 'The ' + had + ' ' + state + ' ' + plural(had, 'fact', 'facts') + ' on file ' + plural(had, 'does', 'do') + ' not answer this one.' : 'Nothing on file for ' + state + ' yet.';
+    return { text: lead + ' Habitat ' + how + (filed ? ' and files ' + filed + ' ' + plural(filed, 'fact', 'facts') : '') + '.', tone: 'web', k };
   }
   if (k === 'exact') {
     return {
@@ -185,16 +188,35 @@ export function capSentence(model, agent, stopAfterN, capUsd) {
   return { text: name + ' stopped at question ' + next + ': that answer would pass the $' + Number(capUsd).toFixed(2) + ' cap.', tone: 'warn' };
 }
 
-// The last sentence. Says plainly when With Habitat cost more.
-export function endSentence(model, capUsd) {
+// The run's headline figures: the engine's totals when both agents answered
+// everything, otherwise only the questions both answered.
+export function headline(model) {
   const cmp = comparisonOf(model);
   const t = model.run.totals;
   const all = cmp.all;
-  const w = all ? t.with.costUsd : cmp.withUsd;
-  const wo = all ? t.without.costUsd : cmp.withoutUsd;
-  const cheaper = all ? t.cheaperPct : cmp.cheaperPct;
-  const faster = all ? t.fasterPct : cmp.fasterPct;
-  const scope = all ? '' : ' On the ' + cmp.n + ' ' + plural(cmp.n, 'question', 'questions') + ' both answered.';
+  return {
+    all, n: cmp.n,
+    w: all ? t.with.costUsd : cmp.withUsd,
+    wo: all ? t.without.costUsd : cmp.withoutUsd,
+    wMs: all ? t.with.ms : cmp.withMs,
+    woMs: all ? t.without.ms : cmp.withoutMs,
+    cheaper: all ? t.cheaperPct : cmp.cheaperPct,
+    faster: all ? t.fasterPct : cmp.fasterPct,
+  };
+}
+export function isCarried(model) {
+  return /^carried over/.test(String((model && model.run.provenance.memoryAtStart) || ''));
+}
+
+// The last sentence. Says plainly when With Habitat cost more. other: the
+// other day's run, when the page has it, for the day-two clause.
+export function endSentence(model, capUsd, other) {
+  const h = headline(model);
+  const w = h.w;
+  const wo = h.wo;
+  const cheaper = h.cheaper;
+  const faster = h.faster;
+  const scope = h.all ? '' : ' On the ' + h.n + ' ' + plural(h.n, 'question', 'questions') + ' both answered.';
   const stops = ['without', 'with'].map((a) => ({ a, ...allowedCount(model.lanes[a], capUsd) }));
   if (stops.some((s) => s.byAppliedCap)) {
     const said = (s) => (s.a === 'with' ? 'With Habitat' : 'Without Habitat') + (s.byAppliedCap ? ' stopped after ' + (s.allowed ? 'Q' + model.lanes[s.a].items[s.allowed - 1].n : 'no questions') : ' finished all ' + model.questions.length);
@@ -204,8 +226,14 @@ export function endSentence(model, capUsd) {
   if (cheaper < 0) {
     return { text: 'Done. With Habitat spent ' + money(w) + ', more than Without at ' + money(wo) + '.' + scope, tone: 'plain' };
   }
-  const fast = isNum(faster) ? (faster >= 0 ? ', ' + pctWhole(faster) + ' faster' : ', ' + pctWhole(faster) + ' slower') : '';
-  return { text: 'Done. With Habitat spent ' + money(w) + ', Without spent ' + money(wo) + '. ' + pctWhole(cheaper) + ' less' + fast + '.' + scope, tone: 'brain' };
+  const fast = isNum(faster) ? (faster >= 0 ? ' and finished ' + pctWhole(faster) + ' faster' : ' and took ' + pctWhole(faster) + ' longer') : '';
+  let tail = '';
+  if (isCarried(model)) tail = ' The brain started with what day one filed.';
+  else if (other && isCarried(other)) {
+    const o = headline(other);
+    if (isNum(o.cheaper) && o.cheaper >= 0) tail = ' Day two, with the brain carried over: ' + pctWhole(o.cheaper) + ' less.';
+  }
+  return { text: 'Done. With Habitat cost ' + pctWhole(cheaper) + ' less' + fast + '.' + scope + tail, tone: 'brain' };
 }
 
 // ---- Agent panels ---------------------------------------------------------------------
@@ -239,8 +267,8 @@ export function agentStatus(model, agent, st) {
   }
   const kind = kindOf(h);
   const lookMs = phaseMs(h, /memory|Set aside|Checked/i);
-  if (kind === 'exact' || kind === 'memory') return { chip: 'Checking the brain', tone: 'brand', words: 'Looking in the brain' + (state ? ' for ' + state : '') + '.' };
-  if (st.currentElapsedMs < Math.max(lookMs, 1)) return { chip: 'Checking the brain', tone: 'brand', words: 'Looking in the brain' + (state ? ' for ' + state : '') + '.' };
+  if (kind === 'exact' || kind === 'memory') return { chip: 'Checking the brain', tone: 'brain', words: 'Looking in the brain' + (state ? ' for ' + state : '') + '.' };
+  if (st.currentElapsedMs < Math.max(lookMs, 1)) return { chip: 'Checking the brain', tone: 'brain', words: 'Looking in the brain' + (state ? ' for ' + state : '') + '.' };
   if (kind === 'half') return { chip: 'Half from the brain', tone: 'brain', words: 'Reused what was on file. Researching only the missing piece.' };
   if (kind === 'fresh') return { chip: 'Fresh, on purpose', tone: 'web', words: 'Skipped the brain on purpose: the question asks for the latest.' };
   return { chip: 'On the web', tone: 'web', words: 'Researching ' + (state || 'it') + (k > 0 ? ' on the web. ' + k + ' ' + plural(k, 'search', 'searches') + ' on this one.' : ' with the model.') };
@@ -294,6 +322,55 @@ export function outcomeChip(model, n) {
   return { text: 'Went to the web', tone: 'web' };
 }
 
+// The one line an agent's answer block shows while its step is still running.
+export function workingLine(model, agent, n, elapsedMs) {
+  const it = itemOf(model, agent, n);
+  const q = question(model, n);
+  const state = stateLabel(model, q && q.contextId);
+  const h = (it && it.half) || {};
+  const web = num(h.searches) > 0 ? 'Researching ' + (state || 'it') + ' on the web…' : 'Answering with the research model…';
+  if (agent === 'without') return web;
+  const k = kindOf(h);
+  if (k === 'exact' || k === 'memory') return 'Checking the brain…';
+  if (k === 'half') return 'Reusing what is on file. Researching only the missing piece…';
+  if (k === 'fresh') return 'Researching it fresh, on purpose…';
+  if (k === 'wrong') return web;
+  return elapsedMs < Math.max(phaseMs(h, /memory|Set aside|Checked/i), 1) ? 'Checking the brain…' : web;
+}
+
+// The chip and words for an agent's step once it has landed.
+export function landedStatus(model, agent, n) {
+  const it = itemOf(model, agent, n);
+  if (!it || !it.reached) return null;
+  if (!it.ok) return { chip: 'Not answered', tone: '', words: 'This call failed in the recording.' };
+  const state = stateLabel(model, (question(model, n) || {}).contextId);
+  if (agent === 'without') return { chip: 'Answered from the web', tone: 'web', words: 'Researched ' + (state || 'it') + ' on the web in ' + secsWords(it.ms) + ' for ' + moneyWords(it.costUsd) + '.' };
+  const c = landedChip(model, n);
+  if (c) return c;
+  const k = kindOf(it.half);
+  if (k === 'wrong') return { chip: 'Researched ' + (state || 'the state asked'), tone: 'web', words: 'Set the other state’s rule aside and researched ' + (state || 'the state asked') + ' in ' + secsWords(it.ms) + '.' };
+  if (k === 'fresh') return { chip: 'Fresh research, on purpose', tone: 'web', words: 'Skipped the brain on purpose and researched it in ' + secsWords(it.ms) + '.' };
+  return { chip: 'Answered from the web', tone: 'web', words: 'Researched ' + (state || 'it') + ' in ' + secsWords(it.ms) + ' for ' + moneyWords(it.costUsd) + ', then filed what it found.' };
+}
+
+// The words after the domain in a With Habitat source line: where the answer came from.
+export function basisTail(model, agent, n) {
+  const it = itemOf(model, agent, n);
+  if (!it || !it.reached) return '';
+  const h = it.half || {};
+  const plain = basisWords(h.sourcesBasis);
+  if (agent === 'without') return plain;
+  const k = kindOf(h);
+  const step = model.stepByN && model.stepByN.get(n);
+  const chk = step && step.check;
+  const checked = chk && chk.agrees === true ? ', checked against fresh research: agrees' : chk && chk.agrees === false ? ', checked against fresh research: did not match' : '';
+  if (k === 'exact' || k === 'memory') return 'from the brain' + checked;
+  if (k === 'half') return 'half from the brain, the rest researched';
+  if (k === 'wrong') { const oc = outcomeChip(model, n); return 'researched fresh' + (oc ? '; ' + oc.text.charAt(0).toLowerCase() + oc.text.slice(1) : ''); }
+  if (k === 'fresh') return plain + ', fresh on purpose';
+  return plain;
+}
+
 export function basisWords(basis) {
   if (basis === 'cited') return 'Cited by the answer';
   if (basis === 'returned') return 'Pages the search returned';
@@ -331,7 +408,7 @@ export function markOf(model, agent, n) {
 // ---- Metrics at one moment ------------------------------------------------------------
 
 // st: { without, with } from stateAt for each lane at the same moment.
-export function metricsAt(model, st) {
+export function metricsAt(model, st, { includeCurrent = true } = {}) {
   const total = model.questions.length;
   const doneN = (agent) => new Set(model.lanes[agent].items.slice(0, st[agent].doneCount).filter((i) => i.ok).map((i) => i.n));
   const wo = doneN('without');
@@ -347,7 +424,7 @@ export function metricsAt(model, st) {
   const half = withItems.filter((i) => i.outcomeKey === 'half_on_file').length;
   const cur = st.with.phase === 'working' ? model.lanes.with.items[st.with.doneCount] : null;
   const wrongItems = withItems.filter((i) => kindOf(i.half) === 'wrong');
-  if (cur && cur.reached && kindOf(cur.half) === 'wrong') wrongItems.push(cur);
+  if (includeCurrent && cur && cur.reached && kindOf(cur.half) === 'wrong') wrongItems.push(cur);
   const setAside = sum(wrongItems.map((i) => i.half.refused.length));
   const lastWrong = wrongItems[wrongItems.length - 1] || null;
   let setAsideCaption = 'none yet';
@@ -357,7 +434,7 @@ export function metricsAt(model, st) {
     const c = lastWrong.half.refused.length;
     const askedId = (question(model, lastWrong.n) || {}).contextId;
     const asked = askedId && askedId !== 'unlisted' ? abbrOf(askedId) : 'another state';
-    setAsideCaption = ownerIds.map(abbrOf).join('/') + ' ' + plural(c, 'rule', 'rules') + ', ' + asked + ' claim';
+    setAsideCaption = ownerIds.map(abbrOf).join(', ') + ' ' + plural(c, 'rule', 'rules') + ' kept off a ' + asked + ' question';
   }
   const avg = (agent) => {
     const items = model.lanes[agent].items.slice(0, st[agent].doneCount).filter((i) => i.ok);
@@ -382,6 +459,20 @@ export function metricsAt(model, st) {
   };
 }
 
+// Whether With Habitat is ahead on money (and on time) yet: only once an
+// answer came from the brain and the compared spend is lower. Before that the
+// tiles show a neutral line instead of a small negative figure.
+export function aheadOn(x) {
+  return { money: x.fromBrain > 0 && x.savedUsd > 0, time: x.fromBrain > 0 && x.savedMs > 50 };
+}
+export function notAheadWords(x, what) {
+  if (x.compared === 0) return x.facts === 0 ? 'Nothing compared yet. The brain is still empty.' : 'Nothing compared yet.';
+  const behind = what === 'time' ? -x.savedMs : -x.savedUsd;
+  const even = what === 'time' ? behind < 1000 : behind < 0.0095;
+  const lead = even ? 'About even so far.' : 'Behind by ' + (what === 'time' ? secsWords(behind) : money(behind)) + ' so far.';
+  return lead + (x.facts === 0 ? ' The brain is still empty.' : x.fromBrain === 0 ? ' No answer from the brain yet.' : '');
+}
+
 // Facts on the brain after With Habitat has landed `withDone` steps: those on
 // file from the start, plus what each landed step filed.
 export function visibleFactIds(model, withDone) {
@@ -400,7 +491,7 @@ export function statesAt(model, simMs, capUsd) {
   return { without: stateAt(model.lanes.without, simMs, capUsd), with: stateAt(model.lanes.with, simMs, capUsd) };
 }
 
-// "A cache matches words..." from the run's own counts.
+// "On day two, Habitat matched ..." from the run's own counts (no "cache" on screen).
 export function notACache(model, when) {
   const t = model.run.totals || {};
   const items = model.lanes.with.items.filter((i) => i.reached && i.ok);
@@ -412,5 +503,5 @@ export function notACache(model, when) {
   if (k) parts.push('set aside ' + k + ' ' + plural(k, 'fact', 'facts') + ' whose words matched but whose state did not');
   if (!parts.length) return null;
   const s = parts.join(', and ');
-  return 'A cache matches words. ' + (when ? when + ', ' : '') + s + '.';
+  return (when ? when + ', ' : '') + s + '.';
 }

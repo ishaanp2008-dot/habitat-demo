@@ -30,7 +30,6 @@
 <header class="topbar" id="topbar">
   <div class="tb-left">
     <a class="wordmark" href="#open"><i class="sq" aria-hidden="true"></i>Habitat</a>
-    <span class="tb-tag" id="tb-tag">Demo</span>
   </div>
   <nav class="steps" id="steps" aria-label="Sections">
     <a href="#open" data-step="open"><i aria-hidden="true"></i><span>Habitat</span></a>
@@ -55,7 +54,7 @@
   <div class="slot slot-open" id="slot-open"></div>
   <div class="open-fade" aria-hidden="true"></div>
   <div class="open-copy">
-    <p class="kicker" id="open-kicker">Live demo · insurance claims rules</p>
+    <p class="kicker" id="open-kicker">Insurance claims rules</p>
     <h1 id="open-h">Your agents shouldn’t pay twice for one answer.</h1>
     <p class="lede">Habitat keeps what your company’s agents have already worked out, with sources, so the next agent asks first.</p>
     <div class="cta">
@@ -72,34 +71,35 @@
     <header class="ag-head">
       <i class="diamond diamond-out" aria-hidden="true"></i>
       <h2>Without Habitat</h2>
-      <span class="chip ag-chip" data-k="chip">Idle</span>
     </header>
-    <div class="ag-clock"><span class="clock" data-k="clock">0:00.0</span><span class="mlabel">its own clock, real seconds</span></div>
+    <div class="ag-clock"><span class="clock" data-k="clock">0:00.0</span><span class="cap-text">its own clock, recorded seconds</span></div>
     <dl class="ag-stats">
       <div><dt>Spent</dt><dd data-k="spent">$0.000</dd></div>
       <div><dt>Done</dt><dd data-k="done">0/12</dd></div>
-      <div><dt>Web searches</dt><dd data-k="searches">0</dd></div>
+      <div class="st-search"><dt>Web searches</dt><dd data-k="searches">0</dd></div>
     </dl>
+    <p class="ag-status"><span class="chip ag-chip" data-k="chip">Idle</span></p>
     <p class="ag-words" data-k="words"></p>
-    <div class="ag-answer">
-      <p class="mlabel" data-k="alabel">Answer</p>
+    <div class="ag-answer" data-k="ablock">
+      <p class="ag-alabel" data-k="alabel">Answer</p>
       <p class="answer" data-k="answer"></p>
       <p class="source" data-k="source"></p>
     </div>
+    <div class="ag-track"><p class="ag-track-l" data-k="trackl">Questions</p><div class="cells" data-k="cells" aria-hidden="true"></div></div>
   </article>
 
   <div class="center">
     <div class="now" id="now">
       <div class="now-q">
         <span class="chip chip-mono" id="now-qn">Q1 of 12</span>
-        <span class="chip chip-state" id="now-state" hidden><i class="sq" aria-hidden="true"></i><span></span></span>
+        <span class="chip chip-state" id="now-state" hidden><span></span></span>
         <span class="now-qtext" id="now-qtext"></span>
       </div>
       <p class="now-line" id="now-line"></p>
     </div>
     <div class="stage">
       <div class="slot slot-run" id="slot-run"></div>
-      <div class="coach" id="coach" hidden></div>
+      <p class="stage-facts" id="stage-facts"></p>
       <div class="transport" id="transport" role="toolbar" aria-label="Replay controls" title="Keys: Space play or pause, arrows step, R replay, 1 2 4 speed, D day">
         <button type="button" class="ib" id="t-replay" aria-label="Replay from the start"></button>
         <button type="button" class="ib" id="t-back" aria-label="Step back"></button>
@@ -112,10 +112,9 @@
           <button type="button" data-speed="2" aria-pressed="false">2×</button>
           <button type="button" data-speed="4" aria-pressed="false">4×</button>
         </div>
-        <span class="t-rate" id="t-rate"></span>
         <span class="t-replaying" id="t-replaying" hidden><span id="t-replaying-text">Replaying</span><button type="button" class="linkbtn" id="t-live">Back to live</button></span>
       </div>
-      <p class="notice" id="notice-run" hidden></p>
+      <p class="stage-foot"><span class="t-rate" id="t-rate"></span><span class="notice" id="notice-run" hidden></span></p>
     </div>
   </div>
 
@@ -123,22 +122,21 @@
     <header class="ag-head">
       <i class="diamond diamond-in" aria-hidden="true"></i>
       <h2>With Habitat</h2>
-      <span class="chip ag-chip" data-k="chip">Idle</span>
     </header>
-    <div class="ag-clock"><span class="clock" data-k="clock">0:00.0</span><span class="mlabel">its own clock, real seconds</span></div>
+    <div class="ag-clock"><span class="clock" data-k="clock">0:00.0</span><span class="cap-text">its own clock, recorded seconds</span></div>
     <dl class="ag-stats">
       <div><dt>Spent</dt><dd data-k="spent">$0.000</dd></div>
       <div><dt>Done</dt><dd data-k="done">0/12</dd></div>
-      <div><dt>Web searches</dt><dd data-k="searches">0</dd></div>
+      <div class="st-search"><dt>Web searches</dt><dd data-k="searches">0</dd></div>
     </dl>
+    <p class="ag-status"><span class="chip ag-chip" data-k="chip">Idle</span></p>
     <p class="ag-words" data-k="words"></p>
-    <div class="ag-answer">
-      <p class="mlabel" data-k="alabel">Answer</p>
+    <div class="ag-answer" data-k="ablock">
+      <p class="ag-alabel" data-k="alabel">Answer</p>
       <p class="answer" data-k="answer"></p>
       <p class="source" data-k="source"></p>
-      <p class="ag-outcome" data-k="outcome"></p>
-      <p class="ag-check mlabel" data-k="check"></p>
     </div>
+    <div class="ag-track"><p class="ag-track-l" data-k="trackl">Questions</p><div class="cells" data-k="cells" aria-hidden="true"></div></div>
   </article>
 
   <div class="answers-seg seg" id="answers-seg" role="group" aria-label="Whose answer">
@@ -154,31 +152,30 @@
         <span role="columnheader" class="c-n">#</span>
         <span role="columnheader" class="c-st">State</span>
         <span role="columnheader" class="c-q">Question</span>
-        <span role="columnheader" class="c-a">Without</span>
-        <span role="columnheader" class="c-a">With</span>
+        <span role="columnheader" class="c-h c-h-wo">Without</span>
+        <span role="columnheader" class="c-h c-h-w">With Habitat</span>
       </div>
       <div class="lg-body" id="ledger-body" role="rowgroup"></div>
-      <div class="lg-row lg-total" id="ledger-total" role="row"></div>
+      <div class="lg-row lg-total" id="ledger-total" role="row" hidden></div>
     </div>
   </section>
 
-  <section class="metrics" id="metrics" aria-label="Key metrics">
-    <div class="tile tile-hero" data-m="saved"><p class="tl"><i class="mk mk-brain" aria-hidden="true"></i>Money saved</p><p class="tn" data-v>$0.000</p><p class="tc" data-c></p></div>
-    <div class="tile" data-m="time"><p class="tl"><i class="mk mk-brain" aria-hidden="true"></i>Time saved</p><p class="tn" data-v>0:00.0</p><p class="tc" data-c></p></div>
-    <div class="tile" data-m="brain"><p class="tl"><i class="mk mk-brain" aria-hidden="true"></i>Answers from the brain</p><p class="tn" data-v>0</p><p class="tc" data-c></p></div>
-    <div class="tile" data-m="facts"><p class="tl"><i class="mk mk-states" aria-hidden="true"></i>Facts on file</p><p class="tn" data-v>0</p><p class="tc" data-c></p></div>
-    <div class="tile" data-m="aside"><p class="tl"><i class="mk mk-off" aria-hidden="true"></i>Set aside: wrong state</p><p class="tn" data-v>0</p><p class="tc" data-c></p></div>
-    <div class="tile" data-m="perq"><p class="tl">Cost per question</p><div class="tn tn-pair" data-v></div><p class="tc" data-c></p></div>
-  </section>
-
-  <section class="panel cap" id="cap" aria-labelledby="cap-h">
-    <header class="ph"><h2 id="cap-h">Spending cap</h2><p>Drag to see where each agent would have stopped.</p><output class="cap-read" id="cap-read" for="cap-range"></output></header>
-    <div class="cap-track" id="cap-track">
-      <input type="range" id="cap-range" min="0" max="1000" step="1" value="1000" aria-label="Spending cap per agent">
-      <span class="cap-tick cap-tick-wo" id="tick-wo"><b>Without</b></span>
-      <span class="cap-tick cap-tick-w" id="tick-w"><b>With</b></span>
+  <section class="side" id="side" aria-label="Key metrics">
+    <div class="metrics" id="metrics">
+      <div class="tile tile-hero" data-m="saved"><p class="tl"><i class="mk mk-brain" aria-hidden="true"></i>Money saved</p><p class="tn" data-v>0%</p><p class="tc" data-c></p></div>
+      <div class="tile" data-m="time"><p class="tl">Time saved</p><p class="tn" data-v>0%</p><p class="tc" data-c></p></div>
+      <div class="tile" data-m="brain"><p class="tl">From the brain</p><p class="tn" data-v>0/12</p><p class="tc" data-c></p></div>
+      <div class="tile" data-m="aside"><p class="tl"><i class="mk mk-off" aria-hidden="true"></i>Set aside</p><p class="tn" data-v>0</p><p class="tc" data-c></p></div>
     </div>
-    <p class="cap-foot"><span class="cap-call" id="cap-call"></span><span class="cap-rule" id="cap-rule">Recorded spend. Live runs reserve the worst case.</span><a class="qlink see-results" id="see-results" href="#results" hidden>See the results <i aria-hidden="true">→</i></a></p>
+    <div class="side-foot">
+      <ul class="legend" aria-label="What the colors mean">
+        <li><i class="mk mk-brain" aria-hidden="true"></i><b>From the brain.</b><span> No web search, close to no cost.</span></li>
+        <li><i class="mk mk-web" aria-hidden="true"></i><b>Went to the web.</b><span> Paid research, then filed.</span></li>
+        <li><i class="mk mk-warn" aria-hidden="true"></i><b>Set aside.</b><span> A rule from another state. Not used.</span></li>
+      </ul>
+      <p class="side-end" id="side-end" hidden></p>
+      <a class="qlink see-results" id="see-results" href="#results" hidden>See the results <i aria-hidden="true">→</i></a>
+    </div>
   </section>
 </section>
 
@@ -190,15 +187,18 @@
       <div class="ask-left">
         <form class="ask-form" id="ask-form" autocomplete="off">
           <label class="sr-only" for="ask-input">Your question</label>
-          <input class="input" id="ask-input" name="q" type="text" maxlength="300" placeholder="Ask about a claims rule">
+          <textarea class="input" id="ask-input" name="q" rows="1" maxlength="300" placeholder="Ask about a claims rule" enterkeyhint="send"></textarea>
           <kbd class="kbd" aria-hidden="true">Enter</kbd>
         </form>
         <div class="chips" id="ask-chips"></div>
-        <p class="ask-hint mlabel" id="ask-hint"></p>
+        <p class="ask-hint" id="ask-hint"></p>
         <div class="result" id="ask-result" hidden aria-live="polite"></div>
       </div>
       <div class="ask-right">
-        <div class="slot slot-ask frame" id="slot-ask"></div>
+        <div class="frame">
+          <div class="slot slot-ask" id="slot-ask"></div>
+          <p class="frame-cap" id="ask-where" hidden></p>
+        </div>
       </div>
     </div>
   </div>
@@ -207,12 +207,14 @@
 <!-- 4. Results -->
 <section class="screen results" id="results" data-screen="results" aria-labelledby="results-h">
   <div class="wrap">
-    <h2 class="title" id="results-h">Two days, one brain. <span>Day two starts with what day one filed.</span></h2>
-    <div class="days-seg seg" id="days-seg" role="group" aria-label="Which day's results">
-      <button type="button" data-col="0" aria-pressed="true">Day one</button>
-      <button type="button" data-col="1" aria-pressed="false">Day two</button>
+    <p class="eyebrow">Results · two days, one brain</p>
+    <h2 class="res-h" id="results-h"></h2>
+    <p class="res-sub" id="res-sub"></p>
+    <div class="res-grid">
+      <figure class="bars" id="res-bars" aria-label="Spend by day"></figure>
+      <div><p class="res-nums-h" id="res-nums-h"></p><dl class="res-nums" id="res-nums"></dl></div>
     </div>
-    <div class="days" id="days"></div>
+    <p class="res-cap" id="res-cap"></p>
     <p class="notcache" id="notcache"></p>
     <section class="panel proj" id="proj" aria-labelledby="proj-h">
       <header class="ph"><h2 id="proj-h">Projection</h2><span class="chip chip-mono">Projection, not a measurement</span></header>
@@ -227,7 +229,7 @@
           <div><p class="tl"><i class="mk mk-brain" aria-hidden="true"></i>With Habitat</p><p class="tn" id="proj-w"></p><p class="tc">a month</p></div>
         </div>
       </div>
-      <p class="mlabel proj-note" id="proj-note">Uses day two’s recorded cost per question. Real reuse depends on how often questions repeat.</p>
+      <p class="proj-note" id="proj-note">Uses day two’s recorded cost per question. Real reuse depends on how often questions repeat.</p>
     </section>
   </div>
 </section>
@@ -235,9 +237,13 @@
 <!-- 5. Where this goes -->
 <section class="screen next" id="next" data-screen="next" aria-labelledby="next-h">
   <div class="wrap wrap-narrow">
-    <svg class="core-still" id="core-still" viewBox="-60 -60 120 120" aria-hidden="true"></svg>
-    <p class="core-cap mlabel">Core brain · not live yet</p>
+    <div class="next-stage"><div class="slot slot-next" id="slot-next"></div></div>
     <h2 class="next-h" id="next-h">Today, one company’s agents share a brain. <span>Next, the core brain: vetted knowledge of a whole field, shared by every company on Habitat.</span></h2>
+    <ul class="next-strip">
+      <li><b>Built</b><span>The company brain, the wrong-state guard, the replayable run.</span></li>
+      <li><b>Next</b><span>The core brain for insurance.</span></li>
+      <li><b>Then</b><span>Any field where facts depend on place or time.</span></li>
+    </ul>
     <details class="real" id="real">
       <summary>What is real here</summary>
       <ul id="real-list"></ul>
@@ -245,7 +251,7 @@
   </div>
   <footer class="foot">
     <span class="wordmark"><i class="sq" aria-hidden="true"></i>Habitat</span>
-    <span class="mlabel" id="foot-note">Recorded runs, replayed in your browser</span>
+    <span class="foot-note" id="foot-note">Recorded runs, replayed in your browser</span>
   </footer>
 </section>
 

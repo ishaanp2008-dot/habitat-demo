@@ -1,75 +1,84 @@
-// Screens 4 and 5: the two days side by side (the same six metrics, final),
-// the projection, why this is not a cache, and what is real here.
+// Screens 4 and 5. The results: one sentence a viewer can repeat, one chart
+// of what each day cost each agent, three quiet numbers, a spending cap in
+// words, why this is not a cache, and the projection. Then what is real here.
+// Every figure comes from the run files through narrate.js.
 import { $, el, clear } from './dom.js';
-import { comparisonOf } from './model.js';
+import { allowedCount } from './model.js';
 import { dateLong, plural } from './format.js';
-import { hueClass } from './states.js';
-import { money, moneyTile, clock, pctWhole, finalMetrics, visibleFactIds, notACache } from './narrate.js';
+import { money, pctWhole, finalMetrics, notACache, headline, isCarried, visibleFactIds } from './narrate.js';
 
 const isNum = (x) => typeof x === 'number' && Number.isFinite(x);
 
-function tile(label, mark, value, caption, hero) {
-  return el('div', { class: 'tile' + (hero ? ' tile-hero' : '') },
-    el('p', { class: 'tl' }, mark ? el('i', { class: 'mk ' + mark, 'aria-hidden': 'true' }) : null, label),
-    typeof value === 'string' ? el('p', { class: 'tn', text: value }) : value,
-    el('p', { class: 'tc', text: caption }));
+// "Day two: 73% less spent, 72% faster." Said plainly when Habitat cost more.
+export function resultLine(model, label) {
+  const h = headline(model);
+  if (!isNum(h.cheaper)) return label + ': there is no figure to compare.';
+  if (h.cheaper < 0) return label + ': With Habitat spent ' + pctWhole(h.cheaper) + ' more.';
+  const fast = isNum(h.faster) ? (h.faster >= 0 ? ', ' + pctWhole(h.faster) + ' faster' : ', ' + pctWhole(h.faster) + ' slower') : '';
+  return label + ': ' + pctWhole(h.cheaper) + ' less spent' + fast + '.';
 }
 
-function dayColumn(model, label, heroKey) {
-  const x = finalMetrics(model);
-  const t = model.run.totals || {};
-  const p = model.run.provenance;
-  const col = el('div', { class: 'day' });
-  col.append(el('div', { class: 'day-head' },
-    el('h3', { text: label }),
-    el('span', { class: 'badge', text: model.isMock ? 'Test data' : 'Recorded ' + dateLong(p.recordedAt) }),
-    el('span', { class: 'mlabel', text: /^carried over/.test(String(p.memoryAtStart || '')) ? 'brain carried over' : 'brain starts empty' })));
-  const pair = el('div', { class: 'tn tn-pair' },
-    el('span', {}, el('i', { class: 'mk mk-web', 'aria-hidden': 'true' }), el('em', { text: 'Without' }), moneyTile(x.perQ.without)),
-    el('span', {}, el('i', { class: 'mk mk-brain', 'aria-hidden': 'true' }), el('em', { text: 'With' }), moneyTile(x.perQ.with)));
-  const cmp = comparisonOf(model);
-  const scope = cmp.all ? '' : ' on ' + cmp.n + ' both answered';
-  const tiles = el('div', { class: 'day-tiles' },
-    tile('Money saved', 'mk-brain', moneyTile(x.savedUsd), (x.savedUsd < 0 ? 'With Habitat cost more' : pctWhole(x.savedPct) + ' less') + scope, heroKey === 'saved'),
-    tile('Time saved', 'mk-brain', clock(Math.max(0, x.savedMs)), (x.savedMs < 0 ? 'With Habitat was slower' : pctWhole(x.fasterPct) + ' faster') + scope, heroKey === 'time'),
-    tile('Answers from the brain', 'mk-brain', x.fromBrain + '/' + x.total, x.onFile + ' on file' + (x.half ? ', ' + x.half + ' half' : ''), heroKey === 'brain'),
-    tile('Facts on file', 'mk-states', String(x.facts), x.factStates + ' ' + plural(x.factStates, 'state', 'states'), heroKey === 'facts'),
-    tile('Set aside: wrong state', x.setAside ? 'mk-warn' : 'mk-off', String(x.setAside), x.setAside ? x.setAsideCaption : 'none in this run', false),
-    tile('Cost per question', null, pair, 'average over the run', false));
-  col.append(tiles);
-  // the brain, filled: facts on file by state at the end of the day
-  const fill = el('div', { class: 'day-fill' });
-  const on = new Set(visibleFactIds(model, model.lanes.with.reachedCount));
-  for (const c of model.run.contexts) {
-    const facts = model.run.facts.filter((f) => f.contextId === c.id);
-    fill.append(el('span', { class: 'bf-state ' + hueClass(c.id, model.run.contexts) },
-      el('i', { 'aria-hidden': 'true' }, facts.map((f) => el('b', { class: on.has(f.id) ? '' : 'off' }))),
-      c.label + ' ' + facts.filter((f) => on.has(f.id)).length));
-  }
-  col.append(fill);
-  void t;
-  return { col, x };
+// The smallest whole-cent cap that lets With Habitat finish, and where it stops Without Habitat.
+export function capLine(model, label) {
+  const total = (lane) => (lane.reachedCount ? lane.items[lane.reachedCount - 1].cumUsd : 0);
+  const w = total(model.lanes.with);
+  const cap = Math.ceil(w * 100 - 1e-9) / 100;
+  if (!(cap > 0)) return '';
+  const wo = allowedCount(model.lanes.without, cap);
+  const wi = allowedCount(model.lanes.with, cap);
+  if (!wo.byAppliedCap || wi.byAppliedCap) return '';
+  const stopN = model.lanes.without.items[wo.allowed] ? model.lanes.without.items[wo.allowed].n : wo.allowed + 1;
+  return label + ', a $' + cap.toFixed(2) + ' spending cap stops Without Habitat at Q' + stopN + '. With Habitat finishes all ' + model.questions.length + '.';
 }
 
 export function renderResults(models) {
-  const days = $('days');
-  clear(days);
   if (!models.length) return;
   const labels = ['Day one', 'Day two'];
-  models.forEach((m, i) => {
-    if (i > 0) days.append(el('div', { class: 'rule', 'aria-hidden': 'true' }));
-    const { col } = dayColumn(m, labels[i] || m.run.title, 'saved');
-    col.dataset.col = String(i);
-    if (i > 0) col.classList.add('is-hidden');
-    days.append(col);
-  });
-  for (const b of document.querySelectorAll('#days-seg button')) {
-    b.onclick = () => {
-      for (const x of document.querySelectorAll('#days-seg button')) x.setAttribute('aria-pressed', String(x === b));
-      for (const c of days.querySelectorAll('.day')) c.classList.toggle('is-hidden', c.dataset.col !== b.dataset.col);
-    };
+  const lastI = models.length - 1;
+  const last = models[lastI];
+  const lastLabel = labels[lastI] || 'This run';
+  $('results-h').textContent = resultLine(last, lastLabel);
+  // the sub line: where day two started, and day one's own figures
+  const sub = [];
+  if (models.length > 1 && isCarried(last)) {
+    const carried = visibleFactIds(last, 0).length;
+    sub.push('Day two started with the ' + carried + ' ' + plural(carried, 'fact', 'facts') + ' day one filed.');
+    const h1 = headline(models[0]);
+    if (isNum(h1.cheaper)) sub.push('Day one, from an empty brain: ' + pctWhole(h1.cheaper) + (h1.cheaper >= 0 ? ' less' : ' more') + (isNum(h1.faster) ? ', ' + pctWhole(h1.faster) + (h1.faster >= 0 ? ' faster' : ' slower') : '') + '.');
+  } else sub.push('The brain started empty and filled as the agent worked.');
+  $('res-sub').textContent = sub.join(' ');
+
+  // one chart: what each agent spent, the latest day first
+  const bars = $('res-bars');
+  clear(bars);
+  const order = models.map((m, i) => ({ m, label: labels[i] || m.run.title })).reverse();
+  const max = Math.max(...order.map(({ m }) => Math.max(headline(m).wo || 0, headline(m).w || 0)), 1e-9);
+  for (const { m, label } of order) {
+    const h = headline(m);
+    const g = el('div', { class: 'bar-group' }, el('p', { class: 'bar-day', text: label + (isCarried(m) ? ' · brain carried over' : ' · brain starts empty') }));
+    for (const [who, v, cls] of [['Without', h.wo, 'web'], ['With Habitat', h.w, 'brain']]) {
+      const pct = isNum(v) ? Math.max(0.5, v / max * 100) : 0;
+      // set through the CSSOM: the page's CSP blocks style attributes
+      const bar = el('i', { class: 'bar bar-' + cls });
+      bar.style.width = 'calc((100% - 150px) * ' + (pct / 100).toFixed(4) + ')';
+      g.append(el('div', { class: 'bar-row' },
+        el('span', { class: 'bar-who', text: who }),
+        el('span', { class: 'bar-track' }, bar, el('span', { class: 'bar-v', text: isNum(v) ? money(v) : '—' }), cls === 'brain' && isNum(h.cheaper) ? el('span', { class: 'bar-d', text: h.cheaper >= 0 ? pctWhole(h.cheaper) + ' less' : pctWhole(h.cheaper) + ' more' }) : null)));
+    }
+    bars.append(g);
   }
-  const last = models[models.length - 1];
+  bars.append(el('figcaption', { text: 'What each agent spent on the same ' + last.questions.length + ' questions' + (last.isMock ? ', from test data.' : ', from the recorded runs.') }));
+
+  // three quiet numbers, for the latest day
+  const x = finalMetrics(last);
+  $('res-nums-h').textContent = models.length > 1 ? 'On ' + lastLabel.toLowerCase() : 'In this run';
+  const nums = $('res-nums');
+  clear(nums);
+  for (const [k, v] of [['Answers from the brain', x.fromBrain + '/' + x.total], ['Facts on file', String(x.facts)], ['Set aside: wrong state', String(x.setAside)]]) {
+    nums.append(el('div', {}, el('dt', { text: k }), el('dd', { text: v })));
+  }
+
+  $('res-cap').textContent = capLine(last, 'On ' + lastLabel.toLowerCase());
   const nc = notACache(last, models.length > 1 ? 'On day two' : '');
   $('notcache').textContent = nc || '';
   renderProjection(last, models.length > 1);
@@ -106,26 +115,6 @@ function usdMonth(x) {
 }
 
 export function renderNext(models) {
-  // the core brain as a small still wireframe icosahedron
-  const svg = $('core-still');
-  while (svg.firstChild) svg.removeChild(svg.firstChild);
-  const t = (1 + Math.sqrt(5)) / 2;
-  const V = [[-1, t, 0], [1, t, 0], [-1, -t, 0], [1, -t, 0], [0, -1, t], [0, 1, t], [0, -1, -t], [0, 1, -t], [t, 0, -1], [t, 0, 1], [-t, 0, -1], [-t, 0, 1]];
-  const a = 0.5, b = 0.35;
-  const P = V.map(([x, y, z]) => {
-    const x1 = x * Math.cos(a) + z * Math.sin(a); const z1 = -x * Math.sin(a) + z * Math.cos(a);
-    const y2 = y * Math.cos(b) - z1 * Math.sin(b);
-    return [x1 * 26, y2 * 26];
-  });
-  const ns = 'http://www.w3.org/2000/svg';
-  for (let i = 0; i < V.length; i++) for (let j = i + 1; j < V.length; j++) {
-    const d = Math.hypot(V[i][0] - V[j][0], V[i][1] - V[j][1], V[i][2] - V[j][2]);
-    if (Math.abs(d - 2) > 0.01) continue;
-    const l = document.createElementNS(ns, 'line');
-    l.setAttribute('x1', P[i][0].toFixed(2)); l.setAttribute('y1', P[i][1].toFixed(2));
-    l.setAttribute('x2', P[j][0].toFixed(2)); l.setAttribute('y2', P[j][1].toFixed(2));
-    svg.append(l);
-  }
   // what is real here
   const list = $('real-list');
   clear(list);
@@ -136,7 +125,7 @@ export function renderNext(models) {
   if (m.isMock) list.append(el('li', { text: 'Test data: a scripted stand-in answered every question. No API was called and none of the numbers are real.' }));
   else list.append(el('li', { text: 'Recorded ' + dateLong(p.recordedAt) + ' on the real API' + (models2.research ? ': ' + [models2.research, models2.helper].filter(Boolean).join(' and ') : '') + '. The page replays the recording.' }));
   list.append(el('li', { text: 'Every number on the page is computed from the run files. Nothing is typed in.' }));
-  list.append(el('li', { text: 'The cap is applied to recorded spend. The live engine is stricter: it reserves the worst case before each call.' }));
+  list.append(el('li', { text: 'The spending cap in the results is applied to recorded spend. The live engine is stricter: it reserves the worst case before each call.' }));
   list.append(el('li', { text: 'Insurance answers are agent research from public sources, not reviewed by a lawyer.' }));
   const files = el('li', {}, 'Run files: ');
   models.forEach((mm, i) => {

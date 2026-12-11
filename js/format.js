@@ -84,7 +84,7 @@ export function plural(n, one, many) {
   return n === 1 ? one : many;
 }
 
-// "Cargill", "Cargill and Publix", "Cargill, Publix and Bechtel"
+// "Texas", "Texas and Ohio", "Texas, Ohio and Florida"
 export function listWords(items) {
   const xs = items.filter(Boolean);
   if (xs.length <= 1) return xs.join('');
