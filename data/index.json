@@ -1,6 +1,18 @@
 {
  "runs": [
   {
+   "id": "cold-2026-12-12",
+   "title": "First day: memory starts empty",
+   "kind": "live-api",
+   "file": "cold-2026-12-12.json"
+  },
+  {
+   "id": "warm-2026-12-12",
+   "title": "Second day: memory carried over",
+   "kind": "live-api",
+   "file": "warm-2026-12-12.json"
+  },
+  {
    "id": "cold-2026-12-11",
    "title": "First day: memory starts empty",
    "kind": "live-api",
@@ -13,6 +25,6 @@
    "file": "warm-2026-12-11.json"
   }
  ],
- "default": "cold-2026-12-11",
+ "default": "cold-2026-12-12",
  "static": true
 }
