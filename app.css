@@ -153,6 +153,8 @@ a { color: inherit; }
 .seg button { min-height: 36px; padding: 0 14px; border: 0; border-radius: var(--r-1); background: none; color: var(--ink-3); font: 600 var(--fs-2)/1 var(--text); }
 .seg button:hover { color: var(--ink-1); }
 .seg button[aria-pressed="true"] { background: rgba(255,255,255,0.09); color: var(--ink-1); }
+/* the replay speed segments (1x, 2x, 4x) are each 44 px wide or more */
+.seg-speed button { min-width: 44px; }
 
 .ib { display: inline-grid; place-items: center; width: 46px; height: 46px; border: 0; border-radius: var(--r-2); background: transparent; box-shadow: inset 0 0 0 1px var(--line-2); color: var(--ink-1); transition: background .15s; }
 .ib:hover:not(:disabled) { background: rgba(255,255,255,0.06); }
@@ -340,7 +342,8 @@ body.in-demo .bar .bar-try { display: none; }
 .fill-row li.is-half { background: linear-gradient(135deg, var(--mint) 50%, var(--coral) 50%); }
 .fill-row li.is-warn { background: var(--amber); }
 .fill-row li.is-none { background: transparent; box-shadow: inset 0 0 0 1px var(--line); }
-.fd-n, .fd-c { display: grid; gap: 6px; font: 400 var(--fs-2)/1.3 var(--text); color: var(--ink-3); white-space: nowrap; }
+.fd-n, .fd-c { display: grid; gap: 6px; min-width: 0; font: 400 var(--fs-2)/1.3 var(--text); color: var(--ink-3); white-space: nowrap; }
+.fd-n span, .fd-c span { white-space: normal; overflow-wrap: anywhere; }
 .fd-n b, .fd-c b { font: 600 var(--fs-6)/1 var(--display); letter-spacing: -0.03em; color: var(--ink-1); font-variant-numeric: tabular-nums; }
 /* the cells fill in, left to right, the first time the figure comes into view */
 .fill:not(.is-in) .fill-row li { opacity: 0; transform: scaleY(0.3); }
@@ -370,7 +373,7 @@ body.in-demo .bar .bar-try { display: none; }
 
 /* ---------- 5. why insurance: an indigo field ---------- */
 .ins { background: none; }
-.ins-grid { display: grid; grid-template-columns: 0.95fr 1.05fr; gap: clamp(32px, 5vw, 80px); align-items: center; }
+.ins-grid { --ins-gap: clamp(32px, 5vw, 80px); display: grid; grid-template-columns: 0.95fr 1.05fr; gap: var(--ins-gap); align-items: center; }
 .ins-copy p { margin-top: 22px; font-size: var(--fs-4); line-height: 1.55; color: var(--ink-2); max-width: 32em; }
 .ins-copy .ins-wrong { padding: 2px 0 2px 18px; border-left: 2px solid var(--amber); font: 500 var(--fs-5)/1.35 var(--display); color: var(--ink-1); letter-spacing: -0.015em; }
 .ins-copy .ins-wrong b { color: var(--amber); font-weight: 600; }
@@ -387,7 +390,12 @@ body.in-demo .bar .bar-try { display: none; }
 .tile.is-tx { background: var(--amber); color: var(--amber-ink); box-shadow: none; }
 .tile.is-fl { background: var(--night-3); color: var(--ink-1); box-shadow: inset 0 0 0 1.5px var(--ink-1); }
 .map-tip { position: absolute; left: 0; top: 0; z-index: 5; padding: 7px 12px; border-radius: var(--r-2); background: rgba(8,11,19,0.96); box-shadow: 0 8px 24px rgba(0,0,0,0.45), inset 0 0 0 1px var(--line-2); font: 600 var(--fs-2)/1.2 var(--text); color: var(--ink-1); white-space: nowrap; pointer-events: none; }
-.bpanel.map-panel { top: 0; right: 0; width: min(400px, 100%); max-height: min(560px, 100%); }
+/* the map's facts never sit over a lit state, so a click on another state switches them: beside the map on a
+   wide screen (over the words next to it, which closing brings back), under the map when the page is one column */
+.bpanel.map-panel { top: 0; right: calc(100% + var(--ins-gap, 32px)); bottom: auto; left: auto; width: calc(100% * 0.95 / 1.05); max-height: 100%; }
+@media (max-width: 1040px) {
+  .bpanel.map-panel { position: relative; top: auto; right: auto; bottom: auto; left: auto; width: 100%; max-height: min(520px, 70vh); margin-top: 16px; box-shadow: inset 0 0 0 1px var(--line-2); scroll-margin: calc(var(--bars, 60px) + 12px) 0 16px; }
+}
 .usmap-cap .map-hint { margin-left: auto; font: 500 var(--fs-2)/1.3 var(--text); color: var(--ink-3); }
 /* on a phone a lit tile is about 30 px wide: its tap area reaches 8 px past its edges, past 44 px */
 @media (max-width: 760px) {
@@ -605,6 +613,11 @@ body.in-demo .bar .bar-try { display: none; }
 .strip.is-dense .cell { height: 24px; border-radius: 4px; }
 .cell:not(:disabled):hover { transform: translateY(-2px); }
 .cell:disabled { cursor: default; }
+/* on a touch screen every moment is a 44 px tall target, and a tap between two cells picks the nearer one (dash.js) */
+@media (hover: none), (pointer: coarse) {
+  .cell, .strip.is-dense .cell { height: 44px; }
+  .cell:not(:disabled):hover { transform: none; }
+}
 .cell.m-brain { background: var(--mint); color: var(--mint-ink); box-shadow: none; }
 .cell.m-half { background: linear-gradient(135deg, var(--mint) 50%, var(--coral) 50%); color: #0B0D14; box-shadow: none; }
 .cell.m-web { background: var(--coral); color: var(--coral-ink); box-shadow: none; }
@@ -655,7 +668,8 @@ body.in-demo .bar .bar-try { display: none; }
   .dash .narrow-only { display: inline; }
   .dash-now { grid-template-columns: 1fr; margin-top: 14px; }
   .dq-line { align-items: flex-start; flex-wrap: wrap; gap: 6px 10px; }
-  .dq-text { white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+  /* the whole question shows on a phone, however many lines it takes */
+  .dq-text { white-space: normal; overflow: visible; text-overflow: clip; }
   .narr { font-size: var(--fs-5); padding-left: 14px; }
   .sofar { justify-self: start; padding: 9px 14px 10px; }
   .sf-v b { font-size: var(--fs-5); }
@@ -678,6 +692,10 @@ body.in-demo .bar .bar-try { display: none; }
   .mt dd { margin-top: 0; font-size: var(--fs-5); }
   .mt-cost dd { font-size: var(--fs-6); }
   .ag-status .tag { font-size: var(--fs-2); white-space: normal; }
+}
+/* a phone's strip is taller on a touch screen (its cells are 44 px tall), so the brain keeps its room */
+@media (max-width: 760px) and (hover: none), (max-width: 760px) and (pointer: coarse) {
+  .dash-main { grid-template-rows: 484px auto; }
 }
 
 /* step 3: the results. Three numbers for the whole recording and one line of proof; what
@@ -1142,6 +1160,11 @@ body.in-demo .bar .bar-try { display: none; }
 .bp-src { margin-top: 6px; display: flex; flex-wrap: wrap; gap: 2px 10px; font-size: var(--fs-2); line-height: 1.4; color: var(--ink-3); }
 .bp-src a { color: var(--mint); font-weight: 600; text-decoration: none; overflow-wrap: anywhere; }
 .bp-src a:hover { text-decoration: underline; }
+/* on a touch screen a source link is a 44 px tall target */
+@media (hover: none), (pointer: coarse), (max-width: 760px) {
+  .bp-src { align-items: center; }
+  .bp-src a { display: inline-flex; align-items: center; min-height: 44px; }
+}
 .bp-when::before { content: "·"; margin-right: 10px; }
 .bp-empty { padding: 16px; font-size: var(--fs-2); color: var(--ink-2); }
 .bp-note { padding: 10px 16px 12px; border-top: 1px solid var(--line); font-size: var(--fs-2); color: var(--ink-3); }
@@ -1196,6 +1219,7 @@ body.in-demo .bar .bar-try { display: none; }
   .steps { gap: 20px; }
   .steps button { padding: 24px 22px; }
   .problem-grid, .why-grid, .ins-grid { gap: clamp(64px, 6vw, 160px); }
+  .ins-grid { --ins-gap: clamp(64px, 6vw, 160px); }
   .tiles { gap: 8px; }
   .dash-main { gap: 20px; }
   .agent { padding: 28px 28px 24px; }
@@ -1247,7 +1271,8 @@ body.in-demo .bar .bar-try { display: none; }
   .bar-try { margin-left: auto; padding: 0 16px; font-size: var(--fs-2); }
   .barflow { gap: 2px; }
   .bar .flow li + li::before { width: 8px; }
-  .bar .flow button { padding: 0 4px; }
+  /* each step in the bar is a 44 px tap target: the number alone, centred */
+  .bar .flow button { min-width: 44px; justify-content: center; padding: 0 4px; }
   .hero-copy { padding-top: 30px; }
   .lede { margin-top: 18px; }
   .cta { gap: 18px; margin-top: 22px; }

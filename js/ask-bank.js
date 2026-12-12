@@ -15,10 +15,14 @@ import { reuseOf } from './compare.js';
 const isNum = (x) => typeof x === 'number' && Number.isFinite(x);
 export const normText = (t) => String(t || '').toLowerCase().replace(/[?.!\s]+$/, '').replace(/\s+/g, ' ').trim();
 
+// Other words for acknowledging a claim, which the lookup has no word for: "confirm it got my claim",
+// "confirm receipt", "send a receipt", "got my claim", "confirm my claim".
+export const ACK_WORDS = /\bconfirm\w*\b[^?]*?\b(?:got|gets|getting|recei\w*)\b|\bconfirm\w*\s+(?:my|the|a|our|their|your|this)\s+claim\b|\breceipt\b|\b(?:got|received?)\s+(?:my|the|a|our|their|your|this)\s+claim\b/i;
+
 // The rules the recorded questions ask about. test: a question about this rule only; fact: the words a
 // fact must carry to answer it (a rewording is offered only when the fact the lookup puts first does).
 export const TOPICS = [
-  { id: 'ack', label: 'Acknowledge a claim', test: (t) => /acknowledg/i.test(t) && !/\b(accept|reject|deny|pay)\b/i.test(t), fact: /acknowledg/i },
+  { id: 'ack', label: 'Acknowledge a claim', test: (t) => (/acknowledg/i.test(t) || ACK_WORDS.test(t)) && !/\b(accept|reject|deny|pay)\b/i.test(t), fact: /acknowledg/i },
   { id: 'decide', label: 'Accept or deny', test: (t) => /\baccept\b/i.test(t) && /\b(reject|deny)\b/i.test(t) && !/acknowledg|\bpay\b/i.test(t), fact: /\b(accept|reject|den)/i },
   { id: 'pay', label: 'Pay a claim', test: (t) => /\bpay\b/i.test(t) && !/acknowledg/i.test(t) && !/\baccept or (reject|deny)\b/i.test(t), fact: /\bpa(y|id|yment)/i },
   { id: 'limits', label: 'Auto liability limits', test: (t) => /liability limits/i.test(t), fact: /\$\s?\d|\d+\/\d+/ },
@@ -36,7 +40,7 @@ export const topicOf = (t) => TOPICS.find((x) => x.test(t)) || null;
 // q: the words that ask for a rule. fact: the words a fact uses to state that rule (its own clause, not a
 // passing mention: "unless the insurer pays the claim" in an acknowledgment rule is not the rule to pay).
 export const RULES_ASKED = [
-  { id: 'ack', q: /acknowledg|\breceipt\b|\bconfirm\w*\b[^?]*\b(?:got|gets|recei\w*)\b/i, fact: /acknowledg/i },
+  { id: 'ack', q: new RegExp('acknowledg|' + ACK_WORDS.source, 'i'), fact: /acknowledg/i },
   { id: 'decide', q: /\baccept\w*|\breject\w*|\bden(?:y|ies|ied|ial)\b|\bdecid\w*|\bdecision\b|\bapprov\w*/i,
     fact: /\baccept(?:s|ed)?\s+or\s+(?:reject|den)\w*|\bpay or deny\b|\b(?:reject|deny)\s+(?:a|the)\s+claim\b/i },
   { id: 'pay', q: /\bpa(?:y|ys|id|ying|yment)\b/i, fact: /\b(?:must|to)\s+pay\b|\bpay or deny\b/i },
@@ -86,6 +90,19 @@ export function onRuleAsked(r, text) {
   if (i === 0) return r;
   if (i > 0) return { ...r, facts: [facts[i], ...facts.slice(0, i), ...facts.slice(i + 1)] };
   return { ...r, kind: 'closest', closest: facts[0] || null, note: 'Closest on file. It does not answer this question.' };
+}
+
+// A typed question, asked of the brain: as typed first. When it asks to acknowledge a claim in other words
+// (ACK_WORDS) and no fact found states that rule, it is asked once more with the rule's own verb; that answer
+// is kept only when its lead fact states the rule the question asks (onRuleAsked on the words as typed).
+export function askTyped(rec, text) {
+  const t = String(text || '');
+  const r = onRuleAsked(rec.ask(t), t);
+  if (!r || r.kind === 'on_file' || r.kind === 'on_file_exact' || /acknowledg/i.test(t) || !ACK_WORDS.test(t)) return r;
+  const t2 = t.replace(new RegExp('(?:' + ACK_WORDS.source + ')(?:\\s+(?:of|for)\\s+(?:my|the|a|our|their|your|this)\\s+claim)?', 'i'), 'acknowledge the claim');
+  const r2 = onRuleAsked(rec.ask(t2), t);
+  if (!r2 || r2.kind !== 'on_file' || r2.state !== r.state) return r;
+  return { ...r2, question: r.question, ms: (Number(r.ms) || 0) + (Number(r2.ms) || 0) };
 }
 
 // New wordings for a rule, none of them a recorded question. {S} is the state's name, {aS} "a Texas"

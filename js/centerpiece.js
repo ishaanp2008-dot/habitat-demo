@@ -227,6 +227,8 @@ export function createStateMap({ box, figure, hint, model, visibleIds, reducedMo
     node.classList.add('map-panel');
     open = { node, id };
     figure.append(node);
+    // one column (a phone): the list opens under the map, so it is brought into view
+    if (getComputedStyle(node).position !== 'absolute') node.scrollIntoView({ block: 'nearest', behavior: reducedMotion ? 'auto' : 'smooth' });
     if (viaKey) node.querySelector('.bp-h').focus({ preventScroll: true });
   }
   function closeList(back) {

@@ -113,7 +113,8 @@ export function brainEvent(model, n, agent, playMs) {
   const used = Array.isArray(half.used) ? half.used.filter((id) => model.factById.has(id)) : [];
   const learned = Array.isArray(half.filed) ? half.filed.filter((id) => model.factById.has(id)) : [];
   const setAside = k === 'fresh' ? [] : (half.refused || []).map((r) => r.factId).filter((id) => model.factById.has(id));
-  const ev = { ...base, factIds: used, learnedIds: learned, setAsideIds: setAside, viaWeb: num(half.searches) > 0 };
+  // outcome: the step's own outcome, so the brain counts as set aside only the not_reused moments (the hero's figure)
+  const ev = { ...base, outcome: half.outcome || null, factIds: used, learnedIds: learned, setAsideIds: setAside, viaWeb: num(half.searches) > 0 };
   if (k === 'exact' || k === 'memory') ev.type = used.length >= 2 ? 'assembled' : 'memory';
   else if (k === 'half') { ev.type = 'partial'; ev.gap = half.gap && half.gap.how === 'model' ? 'model' : 'web'; }
   else if (k === 'wrong') ev.type = 'wrong_state';

@@ -10,7 +10,7 @@ import { STATES, abbrOf, hueClass } from './states.js';
 import { money, itemOf, sourceLine, secsWords } from './narrate.js';
 import { factSourceWords, prepare } from './model.js';
 import { listWords, plural } from './format.js';
-import { askBank, gapBasis, gapOf, onRuleAsked } from './ask-bank.js';
+import { askBank, askTyped, gapBasis, gapOf, onRuleAsked } from './ask-bank.js';
 import { multipleText, usdCard, usdFine, secsCard } from './compare.js';
 import { rich } from './qtable.js';
 
@@ -199,7 +199,7 @@ export function createAsk({ center, getModel, getRuns, getLive, onNeedKey }) {
     if (!text) { input.focus(); return; }
     if (!ready || !rec) return;
     let r;
-    try { r = onRuleAsked(rec.ask(text), text); } catch (e) { r = null; }
+    try { r = askTyped(rec, text); } catch (e) { r = null; }
     if (!r) r = { kind: 'not_on_file', failed: true, note: 'This question could not be read.', facts: [], setAside: [] };
     draw(r, text);
     react(r);

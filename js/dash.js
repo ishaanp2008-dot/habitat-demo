@@ -331,6 +331,21 @@ export function createDash({ center, announce, getOther, onEnded, onResults, onN
 
   // The strip: one cell per question, colored by how With Habitat answered it.
   let cells = [];
+  // One handler for the strip's rows: a tap that lands between two cells (a thin cell on a phone) picks the
+  // nearest moment in its row that can be shown again, so every moment has a 44 px tall target with no gaps.
+  R.strip.addEventListener('click', (e) => {
+    if (e.target && e.target.closest && e.target.closest('.cell')) return;
+    let best = null;
+    let bd = Infinity;
+    for (const c of cells) {
+      if (c.b.disabled) continue;
+      const r = c.b.getBoundingClientRect();
+      if (e.clientY < r.top - 4 || e.clientY > r.bottom + 4) continue;
+      const d = Math.abs(e.clientX - (r.left + r.width / 2));
+      if (d < bd) { bd = d; best = { c, w: r.width }; }
+    }
+    if (best && bd <= best.w) best.c.b.click();
+  });
   function buildStrip(mdl) {
     buildBars(mdl);
     clear(R.strip);

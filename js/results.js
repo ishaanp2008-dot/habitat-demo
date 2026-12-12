@@ -528,7 +528,7 @@ export function createResults({ onAsk }) {
       // what one answer from the brain cost, against researching it again; two significant digits, so
       // the two figures shown divide as they should (no multiple: it would only compete with the headline)
       R.side.append(el('div', { class: 'rtile rtile-reuse' },
-        el('p', { class: 'rtile-k', text: 'One answer from the brain' }),
+        el('p', { class: 'rtile-k', text: 'One full answer from the brain' }),
         el('p', { class: 'rtile-v' }, r.free ? 'Free' : usdFine(r.reuseUsd), r.free ? null : el('span', { text: ' on average' })),
         el('p', { class: 'rtile-s' }, r.free ? 'No model call, against ' : 'Against ', el('b', { text: usdFine(r.researchUsd) }), ' to research it again')));
     }

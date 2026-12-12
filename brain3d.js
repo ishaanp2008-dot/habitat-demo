@@ -888,6 +888,8 @@
       '.hb-root .hb-labels .hb-l.part.r{text-align:right}',
       // a phone wraps a part's second line at 190 px
       '@media (max-width:560px){.hb-root .hb-labels .hb-l.part{max-width:190px}}',
+      // a label at the stage's edge on a phone (the other companies) wraps at 160 px
+      '.hb-root .hb-labels .hb-l.part.nw{max-width:160px}',
       '.hb-root .hb-labels .hb-l.part i{display:inline-block;width:8px;height:8px;border-radius:2px;margin-right:8px;vertical-align:1px;background:var(--c,#C9D2E3)}',
       '.hb-root .hb-labels .hb-l.part i.o{background:transparent;box-shadow:inset 0 0 0 1.5px var(--c,#C9D2E3)}',
       '.hb-root .hb-labels .hb-l.part em{font:500 13px/16px var(--sans,"Archivo Local",system-ui,sans-serif);font-style:normal;letter-spacing:0;margin-left:8px;padding:0 7px 1px;border-radius:999px;border:1px dashed rgba(201,210,227,.38);color:var(--text-2,#C9CFDE);vertical-align:0;white-space:nowrap;text-shadow:none;background:rgba(9,11,14,.6)}',
@@ -1800,6 +1802,13 @@
       readUntil = now;
       anims.forEach(function (b) { if (b.e.agent === 'with' && b.readFrom != null) readUntil = Math.max(readUntil, Math.min(b.t0 + b.readFrom + READ_MS, now + READ_MS)); });
     }
+    function countWrongState(a) {
+      var e = a.e;
+      if (a.wsCounted || !e || e.agent !== 'with') return;
+      // a recorded step says its outcome: only not_reused counts; an event without one counts by its type
+      if (e.outcome != null ? e.outcome !== 'not_reused' : e.type !== 'wrong_state') return;
+      a.wsCounted = true; marks.ws = (marks.ws || 0) + 1;
+    }
     function wallKey(r1, r2) { return Math.min(r1, r2) + ':' + Math.max(r1, r2); }
     function applyEnd(a) {
       var e = a.e;
@@ -1811,6 +1820,9 @@
         if (!m) m = marks.walls[k] = { r1: a.mark.r1, r2: a.mark.r2, X: a.mark.X, count: 0, ghost: !!(states[a.mark.r1] && states[a.mark.r1].ghost) };
         m.count++; m.X = a.mark.X; m.t = nowFn();
       }
+      // the "N set aside" label counts only the moments where the set-aside changed the answer (outcome
+      // not_reused), each once, whether or not its crossing could be drawn
+      countWrongState(a);
       if (a.siteHit != null && !a.siteMarked) { a.siteMarked = true; var sm = marks.sites[a.siteHit] || (marks.sites[a.siteHit] = { w: 0, o: 0 }); sm[e.agent === 'with' ? 'w' : 'o']++; }
       if (a.refuseHold) e.setAsideIds.forEach(function (id) { refusedUntil[id] = Math.max(refusedUntil[id] || 0, nowFn() + 2500); });
       updateSharpTargets(false); updateAria();
@@ -2127,6 +2139,7 @@
         var k = wallKey(a.mark.r1, a.mark.r2), m = marks.walls[k];
         if (!m) m = marks.walls[k] = { r1: a.mark.r1, r2: a.mark.r2, X: a.mark.X, count: 0, ghost: !!(states[a.mark.r1] && states[a.mark.r1].ghost) };
         m.count++; m.X = a.mark.X; m.t = nowFn();
+        countWrongState(a);
       }
       return a;
     }
@@ -3139,10 +3152,9 @@
         }
       }
       if (wallMarks.length) {
-        var wmTotal = 0, wmNew = wallMarks[0];
-        Object.keys(marks.walls).forEach(function (k) { wmTotal += marks.walls[k].count || 0; });
+        var wmTotal = marks.ws || 0, wmNew = wallMarks[0];
         wallMarks.forEach(function (wm) { if ((wm.m.t || 0) > (wmNew.m.t || 0)) wmNew = wm; });
-        label('wm', wmTotal + ' set aside', wmNew.s.x + 10, wmNew.s.y - 14, 0.9, 'refuse-s', 'left', { dir: [0, -1] });
+        if (wmTotal > 0) label('wm', wmTotal + ' set aside', wmNew.s.x + 10, wmNew.s.y - 14, 0.9, 'refuse-s', 'left', { dir: [0, -1] });
       }
       // hero leaders: what the three things are
       var heroLeaders = heroAmt > 0.01 && ce < 0.95;
@@ -3185,7 +3197,7 @@
     // a part's label with its leader line: from the anchor (ax, ay) to the label's near edge
     function partLabel(ctx, o) {
       if (o.a <= 0.01) return null;
-      var cls = 'part' + (o.align === 'right' ? ' r' : '') + (o.hl ? ' hl' : '');
+      var cls = 'part' + (o.align === 'right' ? ' r' : '') + (o.hl ? ' hl' : '') + (o.cls ? ' ' + o.cls : '');
       var r = label(o.key, o.title, o.lx, o.ly, o.a, cls, o.align, { part: true, sub: o.sub, tag: o.tag, hollow: o.hollow, color: o.color, dir: o.dir || [0, 1], tries: W < 560 ? 15 : 9 });
       if (!r && o.sub) r = label(o.key + ':t', o.title, o.lx, o.ly, o.a, cls, o.align, { part: true, sub: '', tag: o.tag, hollow: o.hollow, color: o.color, dir: o.dir || [0, 1] });
       if (!r) return null;
@@ -3257,16 +3269,22 @@
         var oc = null, op = {};
         for (var oi = 1; oi < eco.comps.length; oi++) {
           proj(eco.comps[oi].p, op);
-          if (op.x < 40 || op.x > W - 40 || op.y < 40 || op.y > H - 40) continue;
+          // a phone's stage is narrow: a faint brain whose centre is just on screen at the edge still gets its label
+          if (op.x < (short ? 8 : 40) || op.x > W - (short ? 8 : 40) || op.y < 40 || op.y > H - 40) continue;
           if (op.x > sil.left - 8 && op.x < sil.right + 8 && op.y > sil.top - 8 && op.y < sil.bottom + 8) continue;
           var od = Math.hypot(op.x - sil.x, op.y - sil.y);
           if (!oc || od < oc.d) oc = { d: od, x: op.x, y: op.y, r: eco.comps[oi].s * 0.95 * op.s };
         }
-        // on a narrow stage your brain fills the width and the label would sit on it; there the faint brains keep
-        // their hover and tap card ("Other companies") instead
+        // a phone loses nothing a laptop has: on a narrow stage the label sits just above the faint brain at the
+        // stage's edge, wrapped to 160 px (class nw), and goes through the same collision pass as every label
         if (oc && !short) {
           partLabel(ctx, { key: 'P:others', title: 'Other companies', tag: '', sub: 'Each keeps its own brain.', hollow: true, color: col.ghost.css,
             ax: oc.x, ay: oc.y - 0.45 * oc.r, lx: oc.x, ly: Math.max(14, oc.y - 0.9 * oc.r - 44), align: 'center', above: true,
+            a: la * 0.75 * othersW(), dir: [0, -1] });
+        } else if (oc) {
+          var oL = labelPool['P:others'], oh = (oL && oL.cls && oL.cls.indexOf(' nw') >= 0 && oL.h) || 40;
+          partLabel(ctx, { key: 'P:others', title: 'Other companies', tag: '', sub: 'Each keeps its own brain.', hollow: true, color: col.ghost.css, cls: 'nw',
+            ax: oc.x, ay: oc.y - 0.45 * oc.r, lx: oc.x, ly: Math.max(oh / 2 + 4, oc.y - oc.r - 4 - oh / 2), align: 'center', above: true,
             a: la * 0.75 * othersW(), dir: [0, -1] });
         }
         return;
