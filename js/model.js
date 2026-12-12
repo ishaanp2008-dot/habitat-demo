@@ -1,6 +1,6 @@
 // Pure functions over a run file (see demo/CONTRACT.md). No DOM in here, so
 // demo/dev/page-model.test.js can check every number and sentence the page shows.
-import { usd4, usd2, secs, secsSaid, usdSaid, pct1, dateLong, speedText, plural, listWords } from './format.js';
+import { usd4, usd2, secs, secsSaid, usdSaid, pct1, speedText, plural, listWords } from './format.js';
 
 export const AGENTS = ['without', 'with'];
 export const AGENT_NAME = { without: 'Without Habitat', with: 'With Habitat' };
@@ -263,22 +263,6 @@ export function durationWords(speed) {
   if (s < 50) return 'about ' + Math.max(5, Math.round(s / 5) * 5) + ' seconds';
   if (s < 100) return 'about ' + Math.round(s / 5) * 5 + ' seconds';
   return 'about ' + Math.round(s / 60) + ' ' + plural(Math.round(s / 60), 'minute', 'minutes');
-}
-
-// The race is always a replay of a recorded run, so this never says "live".
-export function modeLine(model) {
-  const p = model.run.provenance;
-  if (model.isMock) return 'Replaying a test run made on ' + dateLong(p.recordedAt);
-  return 'Replaying a run recorded on ' + dateLong(p.recordedAt);
-}
-
-export function underButtonLine(model, speed) {
-  const n = model.questions.length;
-  const took = 'It takes ' + durationWords(speed) + '.';
-  if (model.isMock) {
-    return took + ' This run is test data: a scripted stand-in answered the ' + n + ' questions, and none of the numbers are real.';
-  }
-  return took + ' These are real recorded questions, answers and costs from ' + dateLong(model.run.provenance.recordedAt) + ', replayed.';
 }
 
 // ---- What an agent is doing right now ------------------------------------------
@@ -990,43 +974,6 @@ export function againWords(current, next, titleOf) {
   if (start === 'empty') text += ' Memory starts empty, so the first question about each state has to be researched.';
   else if (start) text += ' Memory starts ' + start + ', so an answer can be on file from the first question.';
   return text;
-}
-
-// ---- What is real here ----------------------------------------------------
-
-export function provenanceLines(model, speed, titleOf) {
-  const p = model.run.provenance;
-  const lines = [];
-  const models = p.models || {};
-  if (model.isMock) {
-    // a rehearsal did call something, only not the real API, so it does not say "no API was called"
-    lines.push(p.kind === 'rehearsal'
-      ? 'This run is test data. It is a rehearsal recorded through an address other than the real API, and none of the numbers are real. It was made on ' + dateLong(p.recordedAt) + '.'
-      : 'This run is test data. A scripted stand-in answered the questions, no API was called, and none of the numbers are real. It was made on ' + dateLong(p.recordedAt) + '.');
-  } else {
-    const count = isNum(p.apiMessageCount) && p.apiMessageCount > 0 ? ' (' + p.apiMessageCount + ' API messages captured)' : '';
-    lines.push('The questions, answers, sources, times and costs were recorded on ' + dateLong(p.recordedAt) + ' from real API calls' + count + '. Nothing in the ledger was typed in by hand.');
-    if (models.research || models.helper) {
-      lines.push('Models: ' + [models.research && models.research + ' did the research', models.helper && models.helper + ' did the small checks'].filter(Boolean).join('; ') + '.');
-    }
-  }
-  lines.push('The race is always a replay of a recorded run. Nothing in it is running while you watch.');
-  const start = memoryStartWords(p.memoryAtStart, titleOf);
-  if (start) lines.push('Memory at the start of this run: ' + (start === 'empty' ? 'empty' : start.replace(/^with /, '')) + '.');
-  const prices = p.prices || {};
-  if (!model.isMock) {
-    lines.push('Dollars are computed, not billed: the tokens the API reported, times list prices as of ' + (prices.asOf ? dateLong(prices.asOf) : 'the recording date') + (isNum(prices.searchUsd) ? ', plus ' + usd2(prices.searchUsd) + ' for each web search' : '') + '.');
-  } else {
-    lines.push('On a recorded run, dollars are computed from the tokens the API reported, times list prices, plus a fee for each web search. Here they are scripted.');
-  }
-  if (typeof p.note === 'string' && p.note.trim()) lines.push('The recorder’s note on this run: ' + p.note.trim());
-  lines.push(speed.factor > 1
-    ? 'The replay is sped up: ' + speedText(speed.factor) + ', then ' + speedText(speed.factor * FAST_FORWARD) + ' once With Habitat has finished. The clocks and the totals are the recorded seconds and dollars.'
-    : speedSentence(speed).replace(/^Replaying/, 'It plays') + ' Once With Habitat has finished, the rest plays ' + FAST_FORWARD + ' times faster. The clocks and the totals are the recorded ones.');
-  lines.push('The cap slider is applied to the recorded spend after the fact. Nothing is run again when you drag it. ' + CAP_RULE);
-  lines.push('The team projection is arithmetic on this run’s averages and on the numbers you set. It is not a measurement.');
-  lines.push('Answers are an AI agent’s research. Each one says whether its pages were cited by the answer or only returned by its search, and each fact says the same. They are not advice.');
-  return { lines, priceSource: !model.isMock && typeof prices.source === 'string' && /^https:\/\//.test(prices.source) ? prices.source : null };
 }
 
 // ---- Sources, worded by what they are (CONTRACT: sourcesBasis and source.basis) -----

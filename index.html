@@ -4,262 +4,453 @@
 <meta charset="utf-8">
 <meta name="habitat-static" content="1">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://cdnjs.cloudflare.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data:; connect-src 'self' https://api.anthropic.com http://127.0.0.1:*; worker-src 'self' blob:; base-uri 'none'; object-src 'none'; form-action 'none'">
+<meta name="referrer" content="no-referrer">
 <meta name="robots" content="noindex">
 <meta name="color-scheme" content="dark">
-<meta name="theme-color" content="#0A0D10">
-<title>Habitat demo</title>
-<meta name="description" content="Two AI agents answer the same insurance questions. One asks Habitat's brain first.">
+<meta name="theme-color" content="#070A12">
+<title>Habitat: the web, rebuilt for AI agents</title>
+<meta name="description" content="Habitat is the web, rebuilt for AI agents: a web of their own, and a brain that keeps what they learn. Try it on insurance claims rules.">
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wdth,wght@75..100,400..700&amp;family=Martian+Mono:wdth,wght@75..112.5,300..600&amp;display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wdth,wght@12..96,75..100,400..800&amp;family=Figtree:wght@400..800&amp;display=swap">
 <link rel="stylesheet" href="app.css">
+<!-- the opening's own styles: ask the brain from the opening, and its answer card (js/hero-ask.js) -->
+<link rel="stylesheet" href="hero.css">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js" defer></script>
 <script src="brain3d.js" defer></script>
 <script src="lib/recall.js" defer></script>
+<!-- The accuracy score: window.HabitatGrade grades both agents' answers by code against the law the key cites (demo/grade.js, built by demo/build-grade.js). -->
+<script src="lib/grade.js" defer></script>
+<!-- The live engine: window.HabitatLive (it loads lib/engine.js itself when needed). Both agents run in the browser against api.anthropic.com on the visitor's key. -->
+<script src="lib/live.js" defer></script>
 <script type="module" src="app.js"></script>
 </head>
 <body>
 
-<a class="skip" href="#run">Skip to the run</a>
+<a class="skip" href="#demo">Skip to the demo</a>
 
 <div class="teststrip" id="teststrip" role="note" hidden>
   <p><strong>Test data.</strong> <span>A scripted stand-in answered these questions. None of these numbers are real.</span></p>
 </div>
 
-<header class="topbar" id="topbar">
-  <div class="tb-left">
-    <a class="wordmark" href="#open"><i class="sq" aria-hidden="true"></i>Habitat</a>
-  </div>
-  <nav class="steps" id="steps" aria-label="Sections">
-    <a href="#open" data-step="open"><i aria-hidden="true"></i><span>Habitat</span></a>
-    <a href="#run" data-step="run"><i aria-hidden="true"></i><span>Run</span></a>
-    <a href="#ask" data-step="ask"><i aria-hidden="true"></i><span>Ask</span></a>
-    <a href="#results" data-step="results"><i aria-hidden="true"></i><span>Results</span></a>
-    <a href="#next" data-step="next"><i aria-hidden="true"></i><span>Next</span></a>
+<header class="bar" id="bar">
+  <a class="mark" href="#top" aria-label="Habitat, back to the top">
+    <svg class="mark-logo" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="9" fill="#45F0A5"/><circle cx="16" cy="16" r="6.5" fill="#05070D"/><circle cx="23.5" cy="8.5" r="2.6" fill="#05070D"/></svg>
+    <span>Habitat</span>
+  </a>
+  <nav class="nav" id="nav" aria-label="Sections">
+    <a href="#problem" data-sec="problem">The problem</a>
+    <a href="#how" data-sec="how">How it works</a>
+    <a href="#why" data-sec="why">Why it matters</a>
+    <a href="#insurance" data-sec="insurance">Why insurance</a>
   </nav>
-  <div class="tb-right">
-    <span class="badge" id="run-badge" hidden></span>
-    <div class="seg seg-day" id="day-seg" role="group" aria-label="Which day">
-      <button type="button" data-day="0" aria-pressed="true"><span class="long">Day one</span><span class="short">D1</span></button>
-      <button type="button" data-day="1" aria-pressed="false"><span class="long">Day two</span><span class="short">D2</span></button>
-    </div>
-  </div>
+  <a class="btn btn-mint bar-try" href="#demo" id="bar-try">Try the demo</a>
 </header>
 
 <main>
 
-<!-- 1. The opening -->
-<section class="open" id="open" data-screen="open" aria-labelledby="open-h">
-  <div class="slot slot-open" id="slot-open"></div>
-  <div class="open-fade" aria-hidden="true"></div>
-  <div class="open-copy">
-    <p class="kicker" id="open-kicker">Insurance claims rules</p>
-    <h1 id="open-h">Your agents shouldn’t pay twice for one answer.</h1>
-    <p class="lede">Habitat keeps what your company’s agents have already worked out, with sources, so the next agent asks first.</p>
+<!-- The opening -->
+<section class="hero" id="top" aria-labelledby="hero-h">
+  <!-- the words on the left; the live brain fills the right (after them, so they are read and tabbed first) -->
+  <div class="hero-copy">
+    <h1 id="hero-h">The web, rebuilt <span class="hl">for AI agents.</span></h1>
+    <p class="lede">Agents get their own web, and a brain that keeps what they learn. That makes them cheaper, faster and more accurate.</p>
     <div class="cta">
-      <button class="btn btn-primary" type="button" id="cta-run">Run the demo</button>
-      <a class="qlink" href="#ask">Ask the brain <i aria-hidden="true">→</i></a>
+      <a class="btn btn-mint btn-lg" href="#demo" id="hero-try">Try the demo</a>
+      <a class="textlink" href="#how">How it works <i aria-hidden="true">→</i></a>
+    </div>
+    <!-- measured on the recorded run, both days together (app.js, from the run files); hidden for test data -->
+    <div class="hero-proof" id="hero-proof" hidden>
+      <ul class="proof" id="proof"></ul>
+      <p class="proof-cap" id="proof-cap"></p>
+    </div>
+    <!-- ask the brain from the opening: each chip runs the brain's own lookup in the browser on the recorded
+         brain (no key, no API call) and plays it on the brain (js/hero-ask.js); hidden for test data -->
+    <div class="hero-ask" id="hero-ask" hidden>
+      <p class="ha-k" id="hero-ask-k"><i aria-hidden="true"></i>Ask the brain</p>
+      <div class="ha-chips" id="hero-ask-chips" role="group" aria-labelledby="hero-ask-k"></div>
     </div>
   </div>
-  <p class="open-foot"><span id="open-count">Company brain</span><span class="dot" aria-hidden="true">·</span><span>Drag to turn it.</span></p>
+  <div class="hero-stage">
+    <div class="slot slot-hero" id="slot-hero"></div>
+    <!-- the answer to a chip, beside the brain; it leaves after a few seconds or on the next action -->
+    <div class="hq-card" id="hero-card" role="status" aria-live="polite" data-keep-clear hidden></div>
+  </div>
 </section>
 
-<!-- 2. The run dashboard -->
-<section class="dash" id="run" data-screen="run" aria-label="The run">
-  <article class="agent agent-without" id="agent-without" aria-label="Without Habitat">
-    <header class="ag-head">
-      <i class="diamond diamond-out" aria-hidden="true"></i>
-      <h2>Without Habitat</h2>
-    </header>
-    <div class="ag-clock"><span class="clock" data-k="clock">0:00.0</span><span class="cap-text">its own clock, recorded seconds</span></div>
-    <dl class="ag-stats">
-      <div><dt>Spent</dt><dd data-k="spent">$0.000</dd></div>
-      <div><dt>Done</dt><dd data-k="done">0/12</dd></div>
-      <div class="st-search"><dt>Web searches</dt><dd data-k="searches">0</dd></div>
-    </dl>
-    <p class="ag-status"><span class="chip ag-chip" data-k="chip">Idle</span></p>
-    <p class="ag-words" data-k="words"></p>
-    <div class="ag-answer" data-k="ablock">
-      <p class="ag-alabel" data-k="alabel">Answer</p>
-      <p class="answer" data-k="answer"></p>
-      <p class="source" data-k="source"></p>
-    </div>
-    <div class="ag-track"><p class="ag-track-l" data-k="trackl">Questions</p><div class="cells" data-k="cells" aria-hidden="true"></div></div>
-  </article>
-
-  <div class="center">
-    <div class="now" id="now">
-      <div class="now-q">
-        <span class="chip chip-mono" id="now-qn">Q1 of 12</span>
-        <span class="chip chip-state" id="now-state" hidden><span></span></span>
-        <span class="now-qtext" id="now-qtext"></span>
-      </div>
-      <p class="now-line" id="now-line"></p>
-    </div>
-    <div class="stage">
-      <div class="slot slot-run" id="slot-run"></div>
-      <p class="stage-facts" id="stage-facts"></p>
-      <div class="transport" id="transport" role="toolbar" aria-label="Replay controls" title="Keys: Space play or pause, arrows step, R replay, 1 2 4 speed, D day">
-        <button type="button" class="ib" id="t-replay" aria-label="Replay from the start"></button>
-        <button type="button" class="ib" id="t-back" aria-label="Step back"></button>
-        <button type="button" class="ib ib-play" id="t-play" aria-label="Play"></button>
-        <button type="button" class="ib" id="t-fwd" aria-label="Step forward"></button>
-        <button type="button" class="ib" id="t-end" aria-label="Skip to the end"></button>
-        <span class="t-div" aria-hidden="true"></span>
-        <div class="seg seg-speed" id="speed-seg" role="group" aria-label="Replay speed">
-          <button type="button" data-speed="1" aria-pressed="true">1×</button>
-          <button type="button" data-speed="2" aria-pressed="false">2×</button>
-          <button type="button" data-speed="4" aria-pressed="false">4×</button>
-        </div>
-        <span class="t-replaying" id="t-replaying" hidden><span id="t-replaying-text">Replaying</span><button type="button" class="linkbtn" id="t-live">Back to live</button></span>
-      </div>
-      <p class="stage-foot"><span class="t-rate" id="t-rate"></span><span class="notice" id="notice-run" hidden></span></p>
-    </div>
-  </div>
-
-  <article class="agent agent-with" id="agent-with" aria-label="With Habitat">
-    <header class="ag-head">
-      <i class="diamond diamond-in" aria-hidden="true"></i>
-      <h2>With Habitat</h2>
-    </header>
-    <div class="ag-clock"><span class="clock" data-k="clock">0:00.0</span><span class="cap-text">its own clock, recorded seconds</span></div>
-    <dl class="ag-stats">
-      <div><dt>Spent</dt><dd data-k="spent">$0.000</dd></div>
-      <div><dt>Done</dt><dd data-k="done">0/12</dd></div>
-      <div class="st-search"><dt>Web searches</dt><dd data-k="searches">0</dd></div>
-    </dl>
-    <p class="ag-status"><span class="chip ag-chip" data-k="chip">Idle</span></p>
-    <p class="ag-words" data-k="words"></p>
-    <div class="ag-answer" data-k="ablock">
-      <p class="ag-alabel" data-k="alabel">Answer</p>
-      <p class="answer" data-k="answer"></p>
-      <p class="source" data-k="source"></p>
-    </div>
-    <div class="ag-track"><p class="ag-track-l" data-k="trackl">Questions</p><div class="cells" data-k="cells" aria-hidden="true"></div></div>
-  </article>
-
-  <div class="answers-seg seg" id="answers-seg" role="group" aria-label="Whose answer">
-    <button type="button" data-who="with" aria-pressed="true">With Habitat</button>
-    <button type="button" data-who="without" aria-pressed="false">Without Habitat</button>
-  </div>
-  <div class="phone-answer" id="phone-answer"></div>
-
-  <section class="panel ledger" id="ledger" aria-labelledby="ledger-h">
-    <header class="ph"><h2 id="ledger-h">Ledger</h2><p>Every question, as it lands. Click a row to replay it.</p><button type="button" class="chip chip-filter" id="ledger-filter" hidden></button></header>
-    <div class="lg-table" role="table" aria-label="Ledger">
-      <div class="lg-row lg-headrow" role="row">
-        <span role="columnheader" class="c-n">#</span>
-        <span role="columnheader" class="c-st">State</span>
-        <span role="columnheader" class="c-q">Question</span>
-        <span role="columnheader" class="c-h c-h-wo">Without</span>
-        <span role="columnheader" class="c-h c-h-w">With Habitat</span>
-      </div>
-      <div class="lg-body" id="ledger-body" role="rowgroup"></div>
-      <div class="lg-row lg-total" id="ledger-total" role="row" hidden></div>
-    </div>
-  </section>
-
-  <section class="side" id="side" aria-label="Key metrics">
-    <div class="metrics" id="metrics">
-      <div class="tile tile-hero" data-m="saved"><p class="tl"><i class="mk mk-brain" aria-hidden="true"></i>Money saved</p><p class="tn" data-v>0%</p><p class="tc" data-c></p></div>
-      <div class="tile" data-m="time"><p class="tl">Time saved</p><p class="tn" data-v>0%</p><p class="tc" data-c></p></div>
-      <div class="tile" data-m="brain"><p class="tl">From the brain</p><p class="tn" data-v>0/12</p><p class="tc" data-c></p></div>
-      <div class="tile" data-m="aside"><p class="tl"><i class="mk mk-off" aria-hidden="true"></i>Set aside</p><p class="tn" data-v>0</p><p class="tc" data-c></p></div>
-    </div>
-    <div class="side-foot">
-      <ul class="legend" aria-label="What the colors mean">
-        <li><i class="mk mk-brain" aria-hidden="true"></i><b>From the brain.</b><span> No web search, close to no cost.</span></li>
-        <li><i class="mk mk-web" aria-hidden="true"></i><b>Went to the web.</b><span> Paid research, then filed.</span></li>
-        <li><i class="mk mk-warn" aria-hidden="true"></i><b>Set aside.</b><span> A rule from another state. Not used.</span></li>
+<!-- The problem -->
+<section class="sec problem" id="problem" aria-labelledby="problem-h">
+  <div class="wrap problem-grid">
+    <div class="problem-copy">
+      <h2 class="title" id="problem-h">Agents use a web made for people.</h2>
+      <ul class="pains">
+        <li><b>Slow.</b> They search and read pages built for humans.</li>
+        <li><b>Paid every time.</b> The same answer costs the same again.</li>
+        <li><b>No memory.</b> What one agent works out, the next never sees.</li>
+        <li><b>Mixed up.</b> A rule from the wrong state ends up in the answer.</li>
       </ul>
-      <p class="side-end" id="side-end" hidden></p>
-      <a class="qlink see-results" id="see-results" href="#results" hidden>See the results <i aria-hidden="true">→</i></a>
     </div>
-  </section>
+    <figure class="loop" id="loop" aria-label="An agent's loop on the web today: search, read, guess, pay, forget, and start again">
+      <svg class="loop-svg" viewBox="0 0 400 400" aria-hidden="true">
+        <circle class="loop-ring" cx="200" cy="200" r="150"/>
+        <circle class="loop-dot" id="loop-dot" cx="200" cy="50" r="11"/>
+      </svg>
+      <ol class="loop-stops" aria-hidden="true">
+        <li class="s1">Search</li>
+        <li class="s2">Read</li>
+        <li class="s3">Guess</li>
+        <li class="s4">Pay</li>
+        <li class="s5">Forget</li>
+      </ol>
+      <div class="loop-mid">
+        <p class="loop-n" id="loop-n">×2</p>
+        <p class="loop-cap">the same question,<br>paid for again</p>
+      </div>
+    </figure>
+  </div>
 </section>
 
-<!-- 3. Ask the brain -->
-<section class="screen ask" id="ask" data-screen="ask" aria-labelledby="ask-h">
-  <div class="wrap">
-    <h2 class="title" id="ask-h">Ask the brain. <span>It answers from what this run filed.</span></h2>
+<!-- How it works -->
+<section class="sec how" id="how" aria-labelledby="how-h">
+  <div class="wrap how-head">
+    <h2 class="title" id="how-h">How it works.</h2>
+    <p class="sub">Habitat sits between your agents and the web.</p>
+  </div>
+  <div class="how-stage">
+    <div class="slot slot-how" id="slot-how"></div>
+  </div>
+  <!-- each step lights its part of the brain and plays it with a moment from the recorded run (js/centerpiece.js) -->
+  <ol class="wrap steps" id="steps">
+    <li data-part="agents" class="p-agents"><button type="button"><span class="st-n">1</span><span class="st-t">Your agent asks the brain first</span><span class="st-d">Not the web.</span><i class="st-bar" aria-hidden="true"></i></button></li>
+    <li data-part="company" class="p-company"><button type="button"><span class="st-n">2</span><span class="st-t">Most answers come from the brain</span><span class="st-d">With the source, at almost no cost.</span><i class="st-bar" aria-hidden="true"></i></button></li>
+    <li data-part="aside" class="p-aside"><button type="button"><span class="st-n">3</span><span class="st-t">Wrong-state rules are set aside</span><span class="st-d">They never reach the answer.</span><i class="st-bar" aria-hidden="true"></i></button></li>
+    <li data-part="web" class="p-web"><button type="button"><span class="st-n">4</span><span class="st-t">Only what is new goes to the web</span><span class="st-d">Once, then it is filed.</span><i class="st-bar" aria-hidden="true"></i></button></li>
+    <li data-part="core" class="p-core"><button type="button"><span class="st-n">5</span><span class="st-t">Under it, the core brain</span><span class="st-d">The field’s shared, vetted knowledge.</span><i class="st-bar" aria-hidden="true"></i></button></li>
+  </ol>
+</section>
+
+<!-- Why it matters -->
+<section class="sec why" id="why" aria-labelledby="why-h">
+  <div class="wrap why-grid">
+    <h2 class="title" id="why-h">Each answer is paid for once.</h2>
+    <p class="why-p">On the web, agents pay for every answer, every time.</p>
+  </div>
+  <!-- measured on the recorded run: With Habitat's answers question by question, day by day, and what each
+       day cost both agents, from the run files (js/story.js). Hidden for test data. -->
+  <figure class="wrap fill" id="fill" aria-labelledby="fill-say" hidden>
+    <div class="fill-days" id="fill-days"></div>
+    <figcaption class="fill-key"><span class="k-brain"><i aria-hidden="true"></i>From the brain</span><span class="k-half"><i aria-hidden="true"></i>Half from the brain</span><span class="k-web"><i aria-hidden="true"></i>Researched on the web</span><span class="k-rec">Recorded run · real Anthropic API calls</span></figcaption>
+    <p class="sr-only" id="fill-say"></p>
+  </figure>
+</section>
+
+<!-- Why insurance first -->
+<section class="sec ins" id="insurance" aria-labelledby="ins-h">
+  <div class="wrap ins-grid">
+    <div class="ins-copy">
+      <h2 class="title" id="ins-h">Why insurance first.</h2>
+      <p>Claims rules differ in every state, and they change. Claims desks ask them all day.</p>
+      <p class="ins-wrong"><b>A Texas rule on a Florida claim is a wrong answer,</b> and a compliance problem.</p>
+    </div>
+    <!-- the brain's states as a map: the ones with facts on file are lit with their count, and open their facts (js/states.js) -->
+    <figure class="usmap" id="usmap" aria-label="Every US state has its own claims rules. The states the brain has facts for are lit, with their count. A Texas rule is set aside for a Florida claim.">
+      <div class="tiles" id="statemap"></div>
+      <figcaption class="usmap-cap" id="usmap-cap"><span class="tx-chip">Texas rule</span><span class="arrow" aria-hidden="true">→</span><span class="fl-chip">Florida claim</span><span class="aside">Set aside</span><span class="map-hint" id="map-hint"></span></figcaption>
+    </figure>
+  </div>
+</section>
+
+<!-- The demo -->
+<section class="sec demo" id="demo" aria-labelledby="demo-h">
+  <div class="wrap demo-head">
+    <div>
+      <h2 class="title" id="demo-h">Try it.</h2>
+      <p class="sub">Two AI agents answer the same insurance claims questions. One uses the web as it is. The other uses Habitat.</p>
+      <!-- the agents are matched: the models come from the run files (demo/config.js MODELS), filled in by js/livemode.js -->
+      <p class="matched" id="demo-match">Both agents research with the same model and the same web search tool.</p>
+    </div>
+    <ol class="flow" id="flow" aria-label="Demo steps">
+      <li><button type="button" data-step="1"><span class="fn">1</span><span class="fl">Choose how to run</span></button></li>
+      <li><button type="button" data-step="2"><span class="fn">2</span><span class="fl">Watch the agents</span></button></li>
+      <li><button type="button" data-step="3"><span class="fn">3</span><span class="fl">See the results</span></button></li>
+      <li><button type="button" data-step="4"><span class="fn">4</span><span class="fl">Ask the brain yourself</span></button></li>
+    </ol>
+  </div>
+
+  <!-- Step 1: choose how to run -->
+  <div class="panel wrap" id="p1" data-panel="1" aria-labelledby="p1-h">
+    <h3 class="sr-only" id="p1-h">Choose how to run</h3>
+    <!-- the result first: what the recorded run measured, every day together, from the run files and the grader (js/livemode.js) -->
+    <div class="proved" id="proved" hidden>
+      <p class="proved-k" id="proved-k"></p>
+      <ul class="proved-n" id="proved-n"></ul>
+    </div>
+    <div class="choose">
+      <article class="opt opt-rec" id="opt-rec" aria-labelledby="rec-h">
+        <p class="opt-tag"><i aria-hidden="true"></i><span id="rec-prov">Recorded run · real Anthropic API calls</span></p>
+        <h4 id="rec-h">Watch the recorded run</h4>
+        <p class="opt-sub" id="rec-sub">No key needed.</p>
+        <ul class="rec-days" id="rec-facts"></ul>
+        <div class="opt-actions">
+          <button type="button" class="btn btn-light btn-lg" id="rec-play">Watch it</button>
+          <button type="button" class="linkbtn" id="rec-day2" hidden>Start at day two</button>
+        </div>
+        <p class="rec-dur">Replays each day in about <span id="rec-dur">40 seconds</span>.</p>
+      </article>
+
+      <article class="opt opt-live" id="opt-live" aria-labelledby="live-h" data-brain="day1">
+        <p class="opt-tag"><i aria-hidden="true"></i>Live on your key</p>
+        <h4 id="live-h">Today’s questions, with yesterday’s brain</h4>
+        <p class="opt-sub brainline" id="live-brain">Your company brain starts with what your agents filed on day one of the recorded run.</p>
+        <div class="sizes" id="sizes" role="radiogroup" aria-label="How many questions"></div>
+        <!-- the estimate in one line: cost on the key, time, the cap, and what it is estimated from -->
+        <p class="est-line" id="estimate" aria-hidden="true"></p>
+        <p class="sr-only" id="estimate-say" aria-live="polite"></p>
+        <p class="est-basis" id="estimate-basis"></p>
+        <div class="field keyrow">
+          <label for="key">Anthropic API key</label>
+          <div class="keyfield">
+            <input id="key" type="password" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="sk-ant-…" aria-describedby="key-state key-note">
+            <button type="button" class="btn btn-ghost" id="key-check">Check key</button>
+          </div>
+          <p class="keystate" id="key-state" aria-live="polite">Needs an Anthropic API key (starts with sk-ant-).</p>
+        </div>
+        <div class="opt-actions">
+          <button type="button" class="btn btn-mint btn-lg" id="live-run" disabled>Run it live</button>
+          <button type="button" class="linkbtn" id="key-forget">Forget key</button>
+          <button type="button" class="linkbtn linkbtn-small" id="live-brain-toggle" aria-pressed="false" aria-controls="opt-live">Start from an empty brain instead</button>
+        </div>
+        <p class="keynote" id="key-note"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4.5 7V5.2a3.5 3.5 0 0 1 7 0V7M3.5 7h9v6.5h-9z"/></svg>Straight from your browser to Anthropic. No server, nothing stored.</p>
+        <p class="opt-off" id="live-off" hidden></p>
+      </article>
+    </div>
+  </div>
+
+  <!-- Step 2: watch the agents -->
+  <div class="panel dash" id="p2" data-panel="2" hidden aria-labelledby="p2-h">
+    <h3 class="sr-only" id="p2-h">Watch the agents</h3>
+    <!-- what this run is, and the controls -->
+    <div class="dash-bar">
+      <p class="runlabel" id="d-run"></p>
+      <div class="dash-ctl" id="d-controls">
+        <div class="ctl-replay" id="ctl-replay">
+          <button type="button" class="ib ib-play" id="c-play" aria-label="Play"></button>
+          <div class="seg seg-speed" id="c-speed" role="group" aria-label="Replay speed" title="Replay speed. The meters show the recorded seconds and dollars.">
+            <button type="button" data-speed="1" aria-pressed="true">1×</button>
+            <button type="button" data-speed="2" aria-pressed="false">2×</button>
+            <button type="button" data-speed="4" aria-pressed="false">4×</button>
+          </div>
+          <button type="button" class="btn btn-ghost btn-sm" id="c-end"><span class="wide-only">Skip to results</span><span class="narrow-only">Results</span> <i aria-hidden="true">→</i></button>
+        </div>
+        <div class="ctl-live" id="ctl-live" hidden>
+          <p class="meter" id="c-meter"></p>
+          <button type="button" class="btn btn-stop btn-sm" id="c-stop">Stop</button>
+        </div>
+        <div class="ctl-end" id="d-end" hidden>
+          <button type="button" class="linkbtn" id="d-again">Watch again</button>
+          <button type="button" class="btn btn-ghost btn-sm" id="d-next" hidden></button>
+          <button type="button" class="btn btn-mint btn-sm" id="d-results">See the results <i aria-hidden="true">→</i></button>
+        </div>
+      </div>
+    </div>
+
+    <!-- the question, and one focal line for the moment -->
+    <div class="dash-now">
+      <div class="dq">
+        <p class="dq-line"><span class="dq-n" id="d-qn">40 questions</span><span class="state-tag" id="d-qstate" hidden><i aria-hidden="true"></i><span></span></span><span class="dq-text" id="d-qtext"></span></p>
+        <p class="narr" id="d-narr"></p>
+        <p class="waitline" id="d-wait" hidden></p>
+      </div>
+      <div class="sofar" id="d-sofar" aria-live="off" title="With Habitat against Without Habitat, on the questions both have answered">
+        <p class="sf-head"><span class="sf-k" id="sf-k">So far</span><span class="sf-clock"><span id="d-clock-k">Recorded time</span> <b id="d-clock">0:00.0</b></span></p>
+        <p class="sf-v"><b id="sf-cost">—</b><span id="sf-cost-w">cheaper</span></p>
+        <p class="sf-v"><b id="sf-time">—</b><span id="sf-time-w">faster</span></p>
+      </div>
+    </div>
+
+    <div class="dash-main">
+      <article class="agent a-without" id="ag-without" aria-label="Without Habitat">
+        <div class="ag-top">
+          <h4 class="ag-name"><i aria-hidden="true"></i>Without Habitat</h4>
+          <p class="ag-status"><span class="tag" data-k="chip">Ready</span></p>
+        </div>
+        <dl class="ag-meters">
+          <div class="mt mt-cost"><dt>Spent</dt><dd data-k="spent">$0.000</dd></div>
+          <div class="mt mt-time"><dt data-k="clock-k">Per answer</dt><dd data-k="clock">—</dd></div>
+          <div class="mt mt-done"><dt>Answered</dt><dd><span data-k="done">0</span><small data-k="of">/40</small></dd></div>
+        </dl>
+        <p class="ag-bar" aria-hidden="true"><i data-k="bar"></i></p>
+        <div class="ag-cq" aria-hidden="true">
+          <p class="ag-cq-k">Cost of each question</p>
+          <ol class="cq" data-k="cq"></ol>
+        </div>
+      </article>
+
+      <div class="stage">
+        <div class="slot slot-run" id="slot-run"></div>
+        <div class="stripbox">
+          <ol class="strip" id="d-strip" aria-label="How With Habitat answered each question"></ol>
+          <ul class="strip-key" aria-label="What the colors mean">
+            <li class="m-brain"><i aria-hidden="true"></i>From the brain</li>
+            <li class="m-half"><i aria-hidden="true"></i>Half</li>
+            <li class="m-web"><i aria-hidden="true"></i>Researched</li>
+            <li class="m-warn"><i aria-hidden="true"></i>Wrong state set aside</li>
+          </ul>
+        </div>
+      </div>
+
+      <article class="agent a-with" id="ag-with" aria-label="With Habitat">
+        <div class="ag-top">
+          <h4 class="ag-name"><i aria-hidden="true"></i>With Habitat</h4>
+          <p class="ag-status"><span class="tag" data-k="chip">Ready</span></p>
+        </div>
+        <dl class="ag-meters">
+          <div class="mt mt-cost"><dt>Spent</dt><dd data-k="spent">$0.000</dd></div>
+          <div class="mt mt-time"><dt data-k="clock-k">Per answer</dt><dd data-k="clock">—</dd></div>
+          <div class="mt mt-done"><dt>Answered</dt><dd><span data-k="done">0</span><small data-k="of">/40</small></dd></div>
+        </dl>
+        <p class="mt-brain" data-k="brain" hidden></p>
+        <p class="ag-bar" aria-hidden="true"><i data-k="bar"></i></p>
+        <div class="ag-cq" aria-hidden="true">
+          <p class="ag-cq-k">Cost of each question</p>
+          <ol class="cq" data-k="cq"></ol>
+        </div>
+      </article>
+    </div>
+
+    <div class="dash-error" id="d-error" hidden role="alert">
+      <p class="err-h" id="d-err-h"></p>
+      <p class="err-p" id="d-err-p"></p>
+      <button type="button" class="btn btn-ghost" id="d-err-back">Back to step 1</button>
+    </div>
+  </div>
+
+  <!-- Step 3: the results -->
+  <div class="panel wrap res" id="p3" data-panel="3" hidden aria-labelledby="res-h">
+    <div class="res-head">
+      <div>
+        <p class="runlabel" id="res-run"></p>
+        <h3 class="res-h" id="res-h"></h3>
+        <p class="matched" id="res-match" hidden></p>
+        <p class="sr-only" id="res-sub"></p>
+      </div>
+      <div class="seg" id="res-src" role="group" aria-label="Which results" hidden>
+        <button type="button" data-src="live" aria-pressed="true">Your live run</button>
+        <button type="button" data-src="recorded" aria-pressed="false">The recorded run</button>
+      </div>
+    </div>
+
+    <!-- the numbers for the whole recording, and the proof under them. Right under the accuracy card: where
+         another state's rule matched the words, With Habitat's wrong answers against those of a memory without
+         the state check (js/plainmemory.js, graded by window.HabitatGrade); hidden without the grader or for
+         test data -->
+    <div class="metrics" id="res-cards"></div>
+    <div class="res-under" id="res-under">
+      <section class="pmtile" id="res-pm" aria-labelledby="res-pm-h" hidden></section>
+      <p class="proofline" id="res-proof"></p>
+    </div>
+
+    <!-- what happened; day one against day two -->
+    <div class="res-row">
+      <section class="blk happened" aria-labelledby="hp-h">
+        <h4 class="blk-h" id="hp-h">What happened</h4>
+        <ul class="hp" id="res-hp"></ul>
+      </section>
+      <section class="blk days" id="res-days" aria-labelledby="days-h">
+        <h4 class="blk-h" id="days-h">Day one against day two</h4>
+        <div class="days-grid" id="res-days-grid"></div>
+        <ul class="strip-key" aria-label="What the colors mean">
+          <li class="m-brain"><i aria-hidden="true"></i>From the brain</li>
+          <li class="m-half"><i aria-hidden="true"></i>Half</li>
+          <li class="m-web"><i aria-hidden="true"></i>Researched</li>
+          <li class="m-warn"><i aria-hidden="true"></i>Wrong state set aside</li>
+        </ul>
+      </section>
+    </div>
+
+    <!-- money as the questions accumulate; one reused answer; the exact-wording cache -->
+    <div class="res-row res-row-2">
+      <figure class="blk chart" id="res-chart">
+        <div class="chart-head">
+          <figcaption class="blk-h chart-h">Cost as questions accumulate</figcaption>
+          <ul class="legend" id="chart-legend"></ul>
+        </div>
+        <div class="chart-plot" id="chart-plot"></div>
+        <div class="chart-tip" id="chart-tip" hidden></div>
+      </figure>
+      <div class="res-side" id="res-side"></div>
+    </div>
+
+    <!-- every question -->
+    <section class="every" aria-labelledby="every-h">
+      <div class="every-head">
+        <h4 class="blk-h" id="every-h">Every question</h4>
+        <div class="filters" id="res-filters" role="group" aria-label="Show only"></div>
+      </div>
+      <div class="qtable" id="res-table"></div>
+      <button type="button" class="btn btn-ghost" id="res-more" hidden></button>
+    </section>
+
+    <div class="res-foot">
+      <p class="notice" id="res-notice"></p>
+      <button type="button" class="btn btn-mint" id="res-ask">Ask the brain yourself <i aria-hidden="true">→</i></button>
+    </div>
+    <details class="notes" id="res-notes" hidden>
+      <summary id="res-notes-sum">Notes from the live run</summary>
+      <ul id="res-notes-list"></ul>
+    </details>
+  </div>
+
+  <!-- Step 4: ask the brain yourself -->
+  <div class="panel wrap ask" id="p4" data-panel="4" hidden aria-labelledby="ask-h">
     <div class="ask-grid">
       <div class="ask-left">
+        <h3 class="ask-h" id="ask-h">Ask the brain yourself.</h3>
+        <p class="sub" id="ask-sub">It answers from what the agents filed, with the source, in milliseconds.</p>
         <form class="ask-form" id="ask-form" autocomplete="off">
           <label class="sr-only" for="ask-input">Your question</label>
-          <textarea class="input" id="ask-input" name="q" rows="1" maxlength="300" placeholder="Ask about a claims rule" enterkeyhint="send"></textarea>
-          <kbd class="kbd" aria-hidden="true">Enter</kbd>
+          <input class="ask-input" id="ask-input" type="text" maxlength="300" placeholder="Ask about a claims rule" enterkeyhint="send">
+          <button type="submit" class="btn btn-mint" id="ask-go">Ask</button>
         </form>
         <div class="chips" id="ask-chips"></div>
-        <p class="ask-hint" id="ask-hint"></p>
         <div class="result" id="ask-result" hidden aria-live="polite"></div>
       </div>
       <div class="ask-right">
-        <div class="frame">
-          <div class="slot slot-ask" id="slot-ask"></div>
-          <p class="frame-cap" id="ask-where" hidden></p>
-        </div>
+        <div class="slot slot-ask" id="slot-ask"></div>
+        <p class="ask-where" id="ask-where" data-keep-clear hidden></p>
       </div>
     </div>
   </div>
 </section>
 
-<!-- 4. Results -->
-<section class="screen results" id="results" data-screen="results" aria-labelledby="results-h">
+<!-- Where this goes -->
+<section class="sec next" id="next" aria-labelledby="next-h">
   <div class="wrap">
-    <p class="eyebrow">Results · two days, one brain</p>
-    <h2 class="res-h" id="results-h"></h2>
-    <p class="res-sub" id="res-sub"></p>
-    <div class="res-grid">
-      <figure class="bars" id="res-bars" aria-label="Spend by day"></figure>
-      <div><p class="res-nums-h" id="res-nums-h"></p><dl class="res-nums" id="res-nums"></dl></div>
-    </div>
-    <p class="res-cap" id="res-cap"></p>
-    <p class="notcache" id="notcache"></p>
-    <section class="panel proj" id="proj" aria-labelledby="proj-h">
-      <header class="ph"><h2 id="proj-h">Projection</h2><span class="chip chip-mono">Projection, not a measurement</span></header>
-      <div class="proj-body">
-        <div class="proj-ctl">
-          <label for="proj-range">Questions per month</label>
-          <output class="tn" id="proj-q" for="proj-range"></output>
-          <input type="range" id="proj-range" min="0" max="1000" step="1" value="333">
-        </div>
-        <div class="proj-out">
-          <div><p class="tl"><i class="mk mk-web" aria-hidden="true"></i>Without Habitat</p><p class="tn" id="proj-wo"></p><p class="tc">a month</p></div>
-          <div><p class="tl"><i class="mk mk-brain" aria-hidden="true"></i>With Habitat</p><p class="tn" id="proj-w"></p><p class="tc">a month</p></div>
-        </div>
-      </div>
-      <p class="proj-note" id="proj-note">Uses day two’s recorded cost per question. Real reuse depends on how often questions repeat.</p>
-    </section>
+    <h2 class="title" id="next-h">Where this goes.</h2>
+    <ol class="road">
+      <li class="r-now"><p class="road-k">Built</p><p class="road-t">The brain</p><p class="road-d">Your company brain, on a core brain of the field’s shared, vetted knowledge. Insurance claims first.</p></li>
+      <li class="r-next"><p class="road-k">Next</p><p class="road-t">The platform</p><p class="road-d">Deploy your agents on Habitat, chat with them and watch over every call.</p></li>
+      <li class="r-then"><p class="road-k">Then</p><p class="road-t">Every regulated field</p><p class="road-d">Wherever the right answer depends on the context.</p></li>
+    </ol>
   </div>
 </section>
 
-<!-- 5. Where this goes -->
-<section class="screen next" id="next" data-screen="next" aria-labelledby="next-h">
-  <div class="wrap wrap-narrow">
-    <div class="next-stage"><div class="slot slot-next" id="slot-next"></div></div>
-    <h2 class="next-h" id="next-h">Today, one company’s agents share a brain. <span>Next, the core brain: vetted knowledge of a whole field, shared by every company on Habitat.</span></h2>
-    <ul class="next-strip">
-      <li><b>Built</b><span>The company brain, the wrong-state guard, the replayable run.</span></li>
-      <li><b>Next</b><span>The core brain for insurance.</span></li>
-      <li><b>Then</b><span>Any field where facts depend on place or time.</span></li>
-    </ul>
+</main>
+
+<footer class="foot" id="foot">
+  <div class="wrap foot-grid">
+    <a class="mark" href="#top"><svg class="mark-logo" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="9" fill="#45F0A5"/><circle cx="16" cy="16" r="6.5" fill="#05070D"/><circle cx="23.5" cy="8.5" r="2.6" fill="#05070D"/></svg><span>Habitat</span></a>
     <details class="real" id="real">
       <summary>What is real here</summary>
       <ul id="real-list"></ul>
     </details>
   </div>
-  <footer class="foot">
-    <span class="wordmark"><i class="sq" aria-hidden="true"></i>Habitat</span>
-    <span class="foot-note" id="foot-note">Recorded runs, replayed in your browser</span>
-  </footer>
-</section>
+</footer>
 
-</main>
-
-<div class="tip" id="tip" role="tooltip" hidden></div>
 <div class="sr-only" id="announce" aria-live="polite"></div>
 
-<noscript><p class="noscript">This demo needs JavaScript to replay the recorded runs.</p></noscript>
+<noscript><p class="noscript">This demo needs JavaScript to run the agents and replay the recorded runs.</p></noscript>
 </body>
 </html>

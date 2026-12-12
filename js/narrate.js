@@ -59,6 +59,11 @@ export function moneyWords(x) {
 export function pctWhole(x) {
   return isNum(x) ? Math.round(Math.abs(x)) + '%' : '—';
 }
+// The same, for a saving: only a spend of exactly nothing is 100%; one that rounds to 100% while With Habitat
+// did spend something (a gate call, a few milliseconds) reads ">99%".
+export function pctSaved(x, spent) {
+  return isNum(x) && Math.round(Math.abs(x)) >= 100 && spent !== 0 ? '>99%' : pctWhole(x);
+}
 
 // ---- Step lookups --------------------------------------------------------------------
 
@@ -119,7 +124,9 @@ export function brainEvent(model, n, agent, playMs) {
 
 // ---- The now line: one plain sentence per event --------------------------------------
 
-// What With Habitat is doing on question n, as one sentence. tone: the hue of the moment.
+// What With Habitat does on question n, as one short line (the run's focal line). The
+// question itself (its number, state and words) is on the line above, so this says only
+// what happened. tone: the hue of the moment.
 export function withSentence(model, n) {
   const it = itemOf(model, 'with', n);
   const q = question(model, n);
@@ -129,44 +136,43 @@ export function withSentence(model, n) {
   const k = kindOf(h);
   const filed = Array.isArray(h.filed) ? h.filed.length : 0;
   const noSearch = num(h.searches) <= 0;
-  const how = noSearch ? 'answers it with the research model' : 'researches it once';
+  const how = noSearch ? 'asks the research model' : 'searches the web';
+  const files = filed ? ' and files ' + filed + ' ' + plural(filed, 'fact', 'facts') : '';
   if (h.status !== 'ok') return { text: 'With Habitat could not answer question ' + n + '.', tone: 'plain', k };
   if (k === 'web') {
-    if (!state) return { text: 'Question ' + n + ' names no state, so Habitat does not use the brain and ' + how.replace('answers it', 'answers').replace('researches it once', 'researches it') + '.', tone: 'web', k };
+    if (!state) return { text: 'No state named, so no brain. Habitat ' + how + '.', tone: 'web', k };
     // facts for this state filed before this step (or carried over) that did not answer it
     const had = model.run.facts.filter((f) => f.contextId === q.contextId && isNum(f.filedAtStep) && f.filedAtStep < n).length;
-    const lead = had ? 'The ' + had + ' ' + state + ' ' + plural(had, 'fact', 'facts') + ' on file ' + plural(had, 'does', 'do') + ' not answer this one.' : 'Nothing on file for ' + state + ' yet.';
-    return { text: lead + ' Habitat ' + how + (filed ? ' and files ' + filed + ' ' + plural(filed, 'fact', 'facts') : '') + '.', tone: 'web', k };
+    const lead = had ? 'The ' + had + ' ' + state + ' ' + plural(had, 'fact', 'facts') + ' on file ' + plural(had, 'doesn’t', 'don’t') + ' cover this.' : 'Nothing on file for ' + state + ' yet.';
+    return { text: lead + ' Habitat ' + how + files + '.', tone: 'web', k };
   }
   if (k === 'exact') {
     return {
       text: h.exactWording === false
-        ? 'Asked before with the same key words. Answered from the brain with no model call.'
-        : 'Asked before in exactly these words. Answered from the brain with no model call.',
+        ? 'Asked before with the same key words. From the brain, no model call.'
+        : 'Asked before, word for word. From the brain, no model call.',
       tone: 'brain', k,
     };
   }
   if (k === 'memory') {
     const used = (h.used || []).length;
-    return {
-      text: 'Asked differently, same rule. Habitat answers from the brain' + (used >= 2 ? ', from ' + used + ' facts,' : '') + ' in ' + secsWords(h.ms) + ' for ' + moneyWords(h.costUsd) + '.',
-      tone: 'brain', k,
-    };
+    return { text: 'Same rule, new wording. From the brain' + (used >= 2 ? ', ' + used + ' facts,' : '') + ' in ' + secsWords(h.ms) + '.', tone: 'brain', k };
   }
   if (k === 'half') {
     const had = (h.used || []).length;
-    const rest = h.gap && h.gap.how === 'model' ? 'has the small model write only the missing piece' : 'only researches the missing piece';
-    return { text: 'Half was on file. Habitat reuses ' + had + ' ' + (state ? state + ' ' : '') + plural(had, 'fact', 'facts') + ' and ' + rest + '.', tone: 'half', k };
+    const rest = h.gap && h.gap.how === 'model' ? 'the small model writes only the rest' : 'only the rest is looked up';
+    return { text: 'Half on file: ' + had + ' ' + (state ? state + ' ' : '') + plural(had, 'fact', 'facts') + ' reused, ' + rest + '.', tone: 'half', k };
   }
   if (k === 'wrong') {
     const owners = refusedOwners(model, h.refused);
     const count = (h.refused || []).length;
-    const rule = listWords(owners) + ' ' + plural(count, 'rule matches', 'rules match');
-    const what = owners.length ? (count === 1 ? 'A ' + rule : rule.charAt(0).toUpperCase() + rule.slice(1)) : 'A rule from another state matches';
-    const where = state || 'the state asked';
-    return { text: 'Question ' + n + ' asks about ' + where + '. ' + what + ' the words. Habitat sets ' + plural(count, 'it', 'them') + ' aside and researches ' + where + '.', tone: 'warn', k };
+    // two states are named; more are counted (the agent's chip names them all by code)
+    const rule = owners.length > 2 ? 'Rules from ' + owners.length + ' other states match' : listWords(owners) + ' ' + plural(count, 'rule matches', 'rules match');
+    const what = owners.length ? (count === 1 ? 'A ' + rule : rule) : 'A rule from another state matches';
+    const where = state || 'another state';
+    return { text: what + ' the words, but this is ' + where + '. Set aside; ' + where + ' researched.', tone: 'warn', k };
   }
-  if (k === 'fresh') return { text: 'This asks for the latest, so Habitat skips the brain on purpose and researches it fresh.', tone: 'web', k };
+  if (k === 'fresh') return { text: 'Asks for the latest, so the brain is skipped on purpose: fresh research.', tone: 'web', k };
   return null;
 }
 
@@ -175,11 +181,8 @@ export function withoutSentence(model, n, searchesSoFar) {
   if (!it || !it.reached) return null;
   const k = num(it.half.searches);
   const state = stateLabel(model, (question(model, n) || {}).contextId);
-  if (k <= 0) return { text: 'Without Habitat answers question ' + n + ' with the research model again. No memory, every time.', tone: 'web' };
-  return {
-    text: 'Without Habitat searches the web again' + (state ? ' for ' + state : '') + ': ' + k + ' ' + plural(k, 'search', 'searches') + ' on this question, ' + searchesSoFar + ' so far.',
-    tone: 'web',
-  };
+  if (k <= 0) return { text: 'Without Habitat asks the research model again. No memory.', tone: 'web' };
+  return { text: 'Without Habitat searches the web again' + (state ? ' for ' + state : '') + ': ' + searchesSoFar + ' ' + plural(searchesSoFar, 'search', 'searches') + ' so far.', tone: 'web' };
 }
 
 export function capSentence(model, agent, stopAfterN, capUsd) {
@@ -190,6 +193,11 @@ export function capSentence(model, agent, stopAfterN, capUsd) {
 
 // The run's headline figures: the engine's totals when both agents answered
 // everything, otherwise only the questions both answered.
+// One rounding rule for every percentage on the page: worked out from the raw totals and
+// rounded once, where it is shown. The run file's own cheaperPct and fasterPct are already
+// rounded to one place (day two's 76.49% is stored as 76.5), so reading them would round
+// twice (76.5 to 77%).
+export const lessPct = (a, b) => (isNum(a) && isNum(b) && b > 0 ? (1 - a / b) * 100 : null);
 export function headline(model) {
   const cmp = comparisonOf(model);
   const t = model.run.totals;
@@ -200,8 +208,9 @@ export function headline(model) {
     wo: all ? t.without.costUsd : cmp.withoutUsd,
     wMs: all ? t.with.ms : cmp.withMs,
     woMs: all ? t.without.ms : cmp.withoutMs,
-    cheaper: all ? t.cheaperPct : cmp.cheaperPct,
-    faster: all ? t.fasterPct : cmp.fasterPct,
+    // (comparisonOf's own percent is rounded to one place too: the sums are used instead)
+    cheaper: all ? lessPct(t.with.costUsd, t.without.costUsd) : lessPct(cmp.withUsd, cmp.withoutUsd),
+    faster: all ? lessPct(t.with.ms, t.without.ms) : lessPct(cmp.withMs, cmp.withoutMs),
   };
 }
 export function isCarried(model) {
@@ -226,14 +235,17 @@ export function endSentence(model, capUsd, other) {
   if (cheaper < 0) {
     return { text: 'Done. With Habitat spent ' + money(w) + ', more than Without at ' + money(wo) + '.' + scope, tone: 'plain' };
   }
-  const fast = isNum(faster) ? (faster >= 0 ? ' and finished ' + pctWhole(faster) + ' faster' : ' and took ' + pctWhole(faster) + ' longer') : '';
+  const fast = isNum(faster) ? (faster >= 0 ? ' and finished ' + pctSaved(faster, h.wMs) + ' faster' : ' and took ' + pctWhole(faster) + ' longer') : '';
+  // a saving that rounds to 0% is said as what it is, not "0% less"
+  if (Math.round(cheaper) === 0) return { text: 'Done. Both agents spent about the same, ' + money(w) + ' and ' + money(wo) + '.' + scope, tone: 'plain' };
   let tail = '';
   if (isCarried(model)) tail = ' The brain started with what day one filed.';
   else if (other && isCarried(other)) {
-    const o = headline(other);
-    if (isNum(o.cheaper) && o.cheaper >= 0) tail = ' Day two, with the brain carried over: ' + pctWhole(o.cheaper) + ' less.';
+    // the break between the days: what day one left on the brain, and that day two starts from it
+    const filed = (model.run.facts || []).filter((f) => f && Number.isInteger(f.filedAtStep) && f.filedAtStep > 0).length;
+    if (filed) tail = ' The brain filed ' + filed + ' ' + plural(filed, 'fact', 'facts') + '. Day two starts from ' + (filed === 1 ? 'it.' : 'them.');
   }
-  return { text: 'Done. With Habitat cost ' + pctWhole(cheaper) + ' less' + fast + '.' + scope + tail, tone: 'brain' };
+  return { text: 'Done. With Habitat cost ' + pctSaved(cheaper, w) + ' less' + fast + '.' + scope + tail, tone: 'brain' };
 }
 
 // ---- Agent panels ---------------------------------------------------------------------
@@ -449,6 +461,8 @@ export function metricsAt(model, st, { includeCurrent = true } = {}) {
     savedPct: woUsd > 0 ? (1 - wUsd / woUsd) * 100 : null,
     savedMs: woMs - wMs,
     fasterPct: woMs > 0 ? (1 - wMs / woMs) * 100 : null,
+    // what each agent spent on the questions both answered (So far never says 100% for a paid answer)
+    withUsd: wUsd, withoutUsd: woUsd, withMs: wMs, withoutMs: woMs,
     fromBrain: onFile + half,
     onFile, half,
     withDone: withItems.length,

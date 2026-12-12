@@ -1,8 +1,6 @@
-// Number and date formats. Every number on the page goes through here so
-// the unit is always attached and the width never jumps.
-
-const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July',
-  'August', 'September', 'October', 'November', 'December'];
+// Number formats. Every number on the page goes through here so the unit is
+// always attached and the width never jumps. There is no date format: the page
+// never shows a date.
 
 const isNum = (x) => typeof x === 'number' && Number.isFinite(x);
 
@@ -62,14 +60,6 @@ export function hours(ms) {
   const h = ms / 3600000;
   if (h >= 100) return Math.round(h).toLocaleString('en-US') + ' hours';
   return h.toFixed(1) + ' hours';
-}
-
-// 11 December 2026, on the viewer's own calendar, so a run recorded in the
-// evening does not read as tomorrow's.
-export function dateLong(iso) {
-  const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return 'an unknown date';
-  return d.getDate() + ' ' + MONTHS[d.getMonth()] + ' ' + d.getFullYear();
 }
 
 // 2.5x, 3x, 12x. Below 1 the replay is slower than the recording.

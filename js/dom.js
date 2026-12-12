@@ -39,6 +39,10 @@ const ICONS = {
   fwd: 'M10.4 3.5H12v9h-1.6zM4 3.5v9L9.6 8z',
   end: 'M2.5 3.5v9L7 8zM7 3.5v9L11.5 8zM11.7 3.5h1.6v9h-1.6z',
   replay: 'M3.5 8a4.5 4.5 0 1 0 1.4-3.3M3.5 3v2.5H6',
+  close: 'M4 4l8 8M12 4l-8 8',
+  stop: 'M4.5 4.5h7v7h-7z',
+  arrow: 'M3 8h9.5M9 4.5 12.5 8 9 11.5',
+  check: 'M3.5 8.5l3 3 6-7',
 };
 export function icon(name) {
   const ns = 'http://www.w3.org/2000/svg';
@@ -47,7 +51,7 @@ export function icon(name) {
   svg.setAttribute('aria-hidden', 'true');
   const p = document.createElementNS(ns, 'path');
   p.setAttribute('d', ICONS[name]);
-  const filled = name === 'play' || name === 'pause' || name === 'end' || name === 'back' || name === 'fwd';
+  const filled = name === 'play' || name === 'pause' || name === 'end' || name === 'back' || name === 'fwd' || name === 'stop';
   p.setAttribute('fill', filled ? 'currentColor' : 'none');
   p.setAttribute('stroke', 'currentColor');
   p.setAttribute('stroke-width', filled ? '0.6' : '1.5');

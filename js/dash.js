@@ -1,21 +1,22 @@
-// The run dashboard: plays a recorded run on two agent clocks, drives the
-// centerpiece with one brain.play(event) per step and agent, and keeps the
-// now line, the agent panels, the ledger and the four metrics in step with
-// it. Every number comes from the run file through narrate.js.
-//
-// One narrator: the now line. Each of With Habitat's steps is a "moment" (its
-// sentence, its brain animation, its chip). Moments queue, so each one is on
-// screen long enough to read even when the recording put two of them a few
-// milliseconds apart; the clocks keep running on the recorded time meanwhile.
+// Step 2, "Watch the agents". One screen, two ways in:
+// - replay: a recorded run file played on the two agents' own clocks
+//   (model.js stateAt), sped up, with the moments that matter slowed down;
+// - live: a run on the visitor's own key, drawn from window.HabitatLive's
+//   events as they arrive (clocks are wall time, waits are shown as waits).
+// Either way the screen shows the same few things: what the run is (one row of
+// chips) and the controls; the question and one focal line for the moment; the
+// two agents' meters (spent, time, answered); the brain; and one strip of the
+// questions colored by how With Habitat answered. Every number and sentence
+// comes from the run through narrate.js; nothing here is typed in.
 import { $, el, setText, clear, icon } from './dom.js';
-import { allowedCount, fastForwardFrom, FAST_FORWARD } from './model.js';
-import { speedText, plural } from './format.js';
-import { abbrOf } from './states.js';
+import { prepare, allowedCount, fastForwardFrom, FAST_FORWARD, AGENT_NAME } from './model.js';
+import { plural } from './format.js';
+import { hueClass, abbrOf } from './states.js';
 import {
-  money, moneyTile, cellMoney, clock, cellSecs, secsWords, pctWhole, question, stateLabel, itemOf, kindOf, brainEvent,
-  withSentence, withoutSentence, capSentence, endSentence, searchesSoFar, agentStatus,
-  settingAsideChip, sourceLine, markOf, metricsAt, visibleFactIds, statesAt,
-  workingLine, landedStatus, basisTail, aheadOn, notAheadWords, isCarried,
+  money, clock, question, stateLabel, itemOf, kindOf, brainEvent,
+  withSentence, withoutSentence, endSentence, searchesSoFar, agentStatus, settingAsideChip,
+  markOf, visibleFactIds, statesAt, landedStatus, isCarried,
+  metricsAt, aheadOn, finalMetrics, pctWhole, secsWords,
 } from './narrate.js';
 
 const AGENTS = ['without', 'with'];
@@ -28,9 +29,32 @@ const QUICK_HOLD = 1100;
 const ANSWER_HOLD = 2400;
 const CHIP_FLASH = 2400;
 const TARGET_PLAY_MS = 38000;
+const LIVE_HOLD = 4500;
+const LIVE_MIN = 1600;
 const MOMENTS = ['exact', 'memory', 'half', 'wrong'];
+const MARK_SAID = { brain: 'From the brain', half: 'Half from the brain', web: 'Researched on the web', warn: 'Another state’s rule set aside, then researched', none: 'Not answered' };
+// what a run is, in the chips over the screen; never a date
+export const RECORDED_LABEL = 'Recorded run · real Anthropic API calls';
+const now = () => performance.now();
 const isNum = (x) => typeof x === 'number' && Number.isFinite(x);
-const times = (x) => speedText(x).replace(/x$/, '×');
+
+// Which With Habitat answers slow the replay down for a beat, and how long: every
+// wrong-state moment, and the first REPEAT_BEATS of each other kind (a repeat, an answer
+// from the brain, a half answer). A day of 40 questions then plays in about the same
+// time as a day of 12, without saying "same rule, new wording" thirty times slowly.
+const REPEAT_BEATS = 2;
+export function beatPlan(model) {
+  const seen = {};
+  const plan = new Map();
+  for (const it of model.lanes.with.items) {
+    if (!it.reached) continue;
+    const k = kindOf(it.half);
+    if (!MOMENTS.includes(k)) continue;
+    seen[k] = (seen[k] || 0) + 1;
+    if (k === 'wrong' || seen[k] <= REPEAT_BEATS) plan.set(it.n, seen[k] === 1 && (k === 'exact' || k === 'memory') ? FIRST_BEAT_MS : BEAT_MS);
+  }
+  return plan;
+}
 
 // The replay rate that makes the default speed take about 38 s of the
 // viewer's time, counting the fast-forward and the slow beats.
@@ -39,96 +63,356 @@ export function baseFactor(model) {
   const wo = model.lanes.without.endMs;
   const from = fastForwardFrom(model, null);
   const plainSim = from === null ? Math.max(w, wo) : from + (wo - from) / FAST_FORWARD;
-  const beats = model.lanes.with.items.filter((i) => i.reached && MOMENTS.includes(kindOf(i.half))).length;
+  const beats = beatPlan(model).size;
   const budget = Math.max(16000, TARGET_PLAY_MS - beats * BEAT_MS * (1 - BEAT_RATE));
   const f = plainSim / budget;
   return f >= 1 ? Math.round(f * 2) / 2 : Math.max(0.25, Math.round(f * 4) / 4);
 }
 
-export function createDash({ center, announce, onEnd, onFilter, getOther }) {
+// About how long the recorded replay takes to watch, in seconds (rounded to 5): the same
+// arithmetic as the replay itself (the base rate, the fast-forward and the slow beats).
+export function watchSeconds(model) {
+  const f = baseFactor(model);
+  const from = fastForwardFrom(model, null);
+  const w = model.lanes.with.endMs;
+  const wo = model.lanes.without.endMs;
+  const plain = (from === null ? Math.max(w, wo) : from + (wo - from) / FAST_FORWARD) / f;
+  const beats = beatPlan(model).size;
+  return Math.max(5, Math.round((plain + beats * BEAT_MS * (1 - BEAT_RATE)) / 5000) * 5);
+}
+
+// The engine's live phase text reads "searching the web for Florida's deadline".
+// It is said after the agent's name, so a leading capital is made small (not an acronym).
+export function phaseWords(agent, text) {
+  const t = String(text || '').trim().replace(/\.$/, '');
+  if (!t) return '';
+  const q = /^Searching the web: (.+)$/i.exec(t);
+  if (q) return AGENT_NAME[agent] + ': searching the web for “' + q[1].replace(/^["“]|["”]$/g, '') + '”';
+  const lead = /^[A-Z][a-z]/.test(t) ? t.charAt(0).toLowerCase() + t.slice(1) : t;
+  return AGENT_NAME[agent] + ': ' + lead;
+}
+
+// The chips over the run: what it is and which day. Never a date.
+// kind: 'recorded' | 'mock' | 'rehearsal' | 'live' | 'live-test'
+export function runChips(kind, model, setLabel) {
+  const day = model && isCarried(model) ? 'Day two · brain carried over' : 'Day one · brain starts empty';
+  if (kind === 'recorded') return [RECORDED_LABEL, day];
+  if (kind === 'mock') return ['Scripted stand-in, not real', day];
+  if (kind === 'rehearsal') return ['Live rehearsal against a local test API', setLabel || 'Your run'];
+  if (kind === 'live-test') return ['Live mode on test data', setLabel || 'Your run'];
+  return ['Live on your key', setLabel || 'Your run'];
+}
+
+// The line under the question number when no question is on screen: the states its questions
+// ask about (not every state the brain holds, which for a carried brain can be more).
+export function questionsLine(model) {
+  const states = new Set(model.questions.map((q) => q.contextId).filter((id) => id && id !== 'unlisted')).size;
+  return 'Insurance claims questions' + (states ? ' in ' + states + ' ' + plural(states, 'state', 'states') : '') + ', the same for both agents.';
+}
+
+// "So far": the share saved on the questions both agents have answered. Until With Habitat is
+// ahead it says so plainly: "—" before anything is compared, "4% more" while it is behind.
+// A share that rounds to 100% while With Habitat did spend something (a gate call, a few
+// milliseconds) reads ">99%": only a spend of exactly nothing is 100%.
+// Time is read only once both agents share TIME_AFTER answers, and a difference under TIME_EVEN
+// percent is "about even": two agents on their first researched questions differ by a second or
+// so, which said as "1% slower" is noise, not a result.
+export const TIME_AFTER = 3;
+export const TIME_EVEN = 5;
+export function soFarWords(x) {
+  if (!x || x.compared === 0) return { cost: { v: '—', w: 'cheaper', win: false }, time: { v: '—', w: 'faster', win: false } };
+  const a = aheadOn(x);
+  const side = (ahead, pct, good, bad, spent) => {
+    if (ahead) return { v: Math.round(Math.abs(pct)) >= 100 && spent > 0 ? '>99%' : pctWhole(pct), w: good, win: true };
+    if (typeof pct === 'number' && pct <= -0.5) return { v: pctWhole(pct), w: bad, win: false };
+    return { v: 'even', w: good === 'cheaper' ? 'on cost' : 'on time', win: false };
+  };
+  // older callers may pass no spends: then a rounded 100% is taken as paid for, never as free
+  const paid = (v) => (typeof v === 'number' && Number.isFinite(v) ? v : 1);
+  const time = x.compared < TIME_AFTER ? { v: '—', w: 'faster', win: false }
+    : isNum(x.fasterPct) && Math.abs(x.fasterPct) < TIME_EVEN ? { v: 'about even', w: 'on time', win: false }
+      : side(a.time, x.fasterPct, 'faster', 'slower', paid(x.withMs));
+  return { cost: side(a.money, x.savedPct, 'cheaper', 'more', paid(x.withUsd)), time };
+}
+
+// The So far box's label names its basis, so its percentages never seem to contradict the two panels (which
+// count every answer each agent has given): "Same 3 questions" while both run, "Day one · 40 questions" at
+// the end of a day. "So far" before anything is compared.
+export function soFarLabel(x, day) {
+  const n = x && Number.isInteger(x.compared) ? x.compared : 0;
+  if (!n) return day || 'So far';
+  const qs = n + ' ' + plural(n, 'question', 'questions');
+  return day ? day + ' · ' + qs : 'Same ' + qs;
+}
+
+// An agent's own time, in its panel: while it works, its average time per answer so far (the
+// agents' times only differ in how long each answer takes); once it has answered everything, the
+// time it finished in. items: the agent's lane items up to now.
+export function ownTime(items, finished, clockMs) {
+  if (finished) return { k: 'Finished in', v: clock(clockMs) };
+  const ms = items.filter((i) => i && i.reached && i.ok && isNum(i.ms)).map((i) => i.ms);
+  if (!ms.length) return { k: 'Per answer', v: '—' };
+  const avg = ms.reduce((s, v) => s + v, 0) / ms.length;
+  return { k: 'Per answer', v: avg < 50 ? '<0.1 s' : (avg / 1000).toFixed(1) + ' s' };
+}
+
+export function createDash({ center, announce, getOther, onEnded, onResults, onNext, onBack, onStop }) {
   const ag = {};
   for (const a of AGENTS) {
-    const root = $('agent-' + a);
+    const root = $('ag-' + a);
     const q = (k) => root.querySelector('[data-k="' + k + '"]');
-    ag[a] = { root, chip: q('chip'), clock: q('clock'), spent: q('spent'), done: q('done'), searches: q('searches'), words: q('words'), ablock: q('ablock'), alabel: q('alabel'), answer: q('answer'), source: q('source'), cells: q('cells'), trackl: q('trackl') };
+    ag[a] = { root, clock: q('clock'), clockK: q('clock-k'), spent: q('spent'), done: q('done'), of: q('of'), bar: q('bar'), chip: q('chip'), cq: q('cq'), brain: q('brain'), bars: [] };
   }
-  const nowBox = $('now');
-  const nowLine = $('now-line');
-  const nowQn = $('now-qn');
-  const nowState = $('now-state');
-  const nowQtext = $('now-qtext');
-  const tRate = $('t-rate');
-  const stageFacts = $('stage-facts');
-  const ledgerBody = $('ledger-body');
-  const ledgerTotal = $('ledger-total');
-  const tiles = {};
-  for (const t of document.querySelectorAll('#metrics .tile')) tiles[t.dataset.m] = { root: t, v: t.querySelector('[data-v]'), c: t.querySelector('[data-c]') };
-  const sideEnd = $('side-end');
-  const seeResults = $('see-results');
-  const tPlay = $('t-play');
-  const transport = $('transport');
-  const replaying = $('t-replaying');
-  const replayingText = $('t-replaying-text');
-  const phoneAnswer = $('phone-answer');
-  const noticeRun = $('notice-run');
-  const phoneMq = window.matchMedia('(max-width: 760px)');
-
-  $('t-replay').append(icon('replay'));
-  $('t-back').append(icon('back'));
-  $('t-fwd').append(icon('fwd'));
-  $('t-end').append(icon('end'));
+  const R = {
+    run: $('d-run'), qn: $('d-qn'), qstate: $('d-qstate'), qtext: $('d-qtext'),
+    narr: $('d-narr'), wait: $('d-wait'), strip: $('d-strip'),
+    ctlReplay: $('ctl-replay'), ctlLive: $('ctl-live'), play: $('c-play'), skip: $('c-end'),
+    stop: $('c-stop'), meter: $('c-meter'),
+    endBox: $('d-end'), endResults: $('d-results'), endNext: $('d-next'), again: $('d-again'),
+    err: $('d-error'), errH: $('d-err-h'), errP: $('d-err-p'), errBack: $('d-err-back'),
+    sfCost: $('sf-cost'), sfCostW: $('sf-cost-w'), sfTime: $('sf-time'), sfTimeW: $('sf-time-w'),
+    clock: $('d-clock'), clockK: $('d-clock-k'),
+  };
   const playIcon = icon('play');
   const pauseIcon = icon('pause');
-  tPlay.append(playIcon);
+  R.play.append(playIcon);
 
+  let mode = null;           // 'replay' | 'live'
+  let nextAction = null;     // what the second button at the end does
+
+  // ---- replay state ---------------------------------------------------------------
   let m = null;
   let factor = 1;
   let mult = 1;
   let simMs = null;          // null: not started
   let playing = false;
   let ended = false;
-  let capUsd = null;         // null: no cap applied
   let replayN = null;
-  let filterState = null;
-  let playClock = 0;         // the viewer's time, ms
+  let playClock = 0;
   let lastFrame = 0;
   let beatUntil = 0;
-  let flash = {};            // agent -> { chip, tone, words, n, until }
+  let flash = {};
   let narr = null;           // { text, tone, n, who, at, hold }
-  let queue = [];            // moments waiting for the now line
-  let firstSeen = new Set(); // kinds whose first moment has been shown
-  let withShown = null;      // the With Habitat step the panel is about
+  let queue = [];
+  let firstSeen = new Set();
+  let beats = new Map();     // beatPlan(m): which answers slow the replay, and for how long
+  let withShown = null;
   let landAt = { without: new Map(), with: new Map() };
-  let rowsBuilt = [];
   let lastSig = '';
-  let phoneWho = 'with';
-  let tweens = {};
-  let rafId = 0;
 
-  // ---- loading a run -------------------------------------------------------------
+  // ---- live state -----------------------------------------------------------------
+  let L = null;
 
-  function load(model) {
+  // ---- shared drawing ---------------------------------------------------------------
+
+  function setRunLabel(chips, test) {
+    clear(R.run);
+    if (test) R.run.append(el('span', { class: 'testtag', text: 'Test data' }), ' ');
+    chips.forEach((c, i) => R.run.append(i ? ' ' : '', el('span', { class: 'rl' + (i === 0 && !test ? ' rl-src' : '') }, c)));
+  }
+
+  function setNarr(text, tone) {
+    if (R.narr.textContent !== text) {
+      R.narr.classList.remove('is-in');
+      void R.narr.offsetWidth;
+      R.narr.classList.add('is-in');
+      setText(R.narr, text);
+    }
+    R.narr.dataset.tone = tone || 'plain';
+  }
+
+  function showQuestion(mdl, n) {
+    const q = n ? question(mdl, n) : null;
+    const total = mdl.questions.length;
+    setText(R.qn, q ? 'Q' + q.n + ' of ' + total : total + ' ' + plural(total, 'question', 'questions'));
+    R.qn.setAttribute('aria-label', q ? 'Question ' + q.n + ' of ' + total : total + ' questions');
+    const st = q && q.contextId && q.contextId !== 'unlisted' ? q.contextId : null;
+    R.qstate.hidden = !st;
+    if (st) {
+      R.qstate.className = 'state-tag ' + hueClass(st, mdl.run.contexts);
+      setText(R.qstate.lastElementChild, stateLabel(mdl, st));
+    }
+    setText(R.qtext, q ? q.text : questionsLine(mdl));
+  }
+
+  function setChip(node, text, tone, title) {
+    setText(node, text);
+    if (tone) node.dataset.tone = tone; else delete node.dataset.tone;
+    if (title) node.title = title; else node.removeAttribute('title');
+  }
+
+  // The one shared clock, beside So far: the recorded time on a replay, the wall time on a live run.
+  // Each agent's panel shows its own time (ownTime), so the same clock is never shown twice.
+  function drawClock(ms, label) {
+    if (!R.clock) return;
+    setText(R.clock, clock(ms));
+    if (R.clockK) setText(R.clockK, label);
+  }
+
+  function drawAgent(a, { time, spentUsd, done, total, chip, tone, words, stopped, brain }) {
+    const v = ag[a];
+    setText(v.clockK, time.k);
+    setText(v.clock, time.v);
+    setText(v.spent, money(spentUsd));
+    setText(v.done, String(done));
+    setText(v.of, '/' + total);
+    // With Habitat's score as it builds: how many of its answers so far came from the brain
+    if (v.brain) {
+      const on = isNum(brain) && done > 0;
+      v.brain.hidden = !on;
+      if (on) setText(v.brain, brain + ' from the brain');
+    }
+    v.bar.style.width = (total ? Math.min(100, (done / total) * 100) : 0).toFixed(2) + '%';
+    setChip(v.chip, chip, tone, words);
+    v.root.classList.toggle('is-stopped', !!stopped);
+  }
+
+  // Each agent's cost of each question, as bars on one scale for both agents: Without Habitat
+  // pays for every question; With Habitat's answers from the brain are a sliver at the bottom.
+  let barMax = 0;
+  function buildBars(mdl) {
+    for (const a of AGENTS) {
+      clear(ag[a].cq);
+      ag[a].cq.style.setProperty('--n', String(mdl.questions.length));
+      ag[a].bars = mdl.questions.map(() => { const li = el('li'); ag[a].cq.append(li); return { li, sig: '' }; });
+    }
+    barMax = 0;
+  }
+  function drawBars(mdl, a, done) {
+    const lane = mdl.lanes[a];
+    // the scale: the dearest question either agent answered (the whole run in a replay, so far in a live run)
+    const top = Math.max(barMax, ...AGENTS.flatMap((x) => mdl.lanes[x].items.filter((i) => i.reached).map((i) => i.costUsd)));
+    if (top > barMax) { barMax = top; for (const x of AGENTS) for (const b of ag[x].bars) b.sig = ''; }
+    ag[a].bars.forEach((b, i) => {
+      const it = lane.items[i];
+      const on = i < done && it && it.reached;
+      const k = on ? (a === 'with' ? ((markOf(mdl, 'with', it.n) || {}).mark || 'none') : (it.ok ? 'web' : 'none')) : 'empty';
+      const h = on && barMax > 0 ? Math.max(4, (it.costUsd / barMax) * 100) : 4;
+      const sig = k + ':' + h.toFixed(1);
+      if (b.sig === sig) return;
+      b.sig = sig;
+      b.li.className = 'm-' + k;
+      b.li.style.height = h.toFixed(1) + '%';
+    });
+  }
+
+  // The strip: one cell per question, colored by how With Habitat answered it.
+  let cells = [];
+  function buildStrip(mdl) {
+    buildBars(mdl);
+    clear(R.strip);
+    const n = mdl.questions.length;
+    R.strip.style.setProperty('--n', String(n));
+    // a recorded day of 40 questions: thin cells with no numbers, one row on a laptop
+    R.strip.classList.toggle('is-dense', n > 16);
+    cells = mdl.questions.map((q) => {
+      const b = el('button', { type: 'button', class: 'cell', disabled: true, 'aria-label': 'Question ' + q.n + ': ' + q.text }, n > 16 ? null : String(q.n));
+      b.addEventListener('click', () => replayRow(q.n));
+      R.strip.append(el('li', {}, b));
+      return { n: q.n, b, cls: '' };
+    });
+  }
+  function drawStrip(mdl, withDone, currentN, focusN) {
+    mdl.questions.forEach((q, i) => {
+      const c = cells[i];
+      if (!c) return;
+      let cls = 'cell';
+      const st = q.contextId && q.contextId !== 'unlisted' ? abbrOf(q.contextId) + ' · ' : '';
+      let label = 'Q' + q.n + ' · ' + st + q.text;
+      if (i < withDone) {
+        const mk = markOf(mdl, 'with', q.n);
+        const k = mk ? mk.mark : 'none';
+        cls += ' m-' + k;
+        label += ' · ' + (MARK_SAID[k] || '') + '. Show this moment again.';
+        c.b.disabled = false;
+      } else {
+        if (q.n === currentN) cls += ' is-now';
+        c.b.disabled = true;
+      }
+      if (focusN === q.n) cls += ' is-focus';
+      if (c.cls !== cls) { c.b.className = cls; c.cls = cls; }
+      if (c.b.title !== label) { c.b.setAttribute('aria-label', label); c.b.title = label; }
+    });
+  }
+
+  // "So far": both percentages, on the questions both agents have answered (narrate.js metricsAt).
+  function drawSoFar(x) {
+    const s = soFarWords(x);
+    const row = (vNode, wNode, side) => {
+      vNode.parentElement.classList.toggle('is-win', side.win);
+      setText(vNode, side.v);
+      setText(wNode, side.w);
+    };
+    row(R.sfCost, R.sfCostW, s.cost);
+    row(R.sfTime, R.sfTimeW, s.time);
+  }
+
+  // The end: the focal line says the result; the controls turn into the way on.
+  function showEnd({ next = null, results = true } = {}) {
+    R.endBox.hidden = false;
+    R.endResults.hidden = !results;
+    nextAction = next;
+    R.endNext.hidden = !next;
+    if (next) setText(R.endNext, next.label);
+    // after day one, day two is the way on: its button leads, the results stay one click away
+    const dayTwo = !!(next && next.kind === 'day2');
+    R.endNext.classList.toggle('btn-mint', dayTwo);
+    R.endNext.classList.toggle('btn-ghost', !dayTwo);
+    R.endResults.classList.toggle('btn-mint', !dayTwo);
+    R.endResults.classList.toggle('btn-ghost', dayTwo);
+    R.again.hidden = mode !== 'replay';
+    R.ctlReplay.hidden = true;
+    R.ctlLive.hidden = mode !== 'live' || !results;
+    if (mode === 'live') R.stop.hidden = true;
+  }
+  function hideEnd() {
+    R.endBox.hidden = true;
+    nextAction = null;
+    R.ctlReplay.hidden = mode !== 'replay';
+    R.ctlLive.hidden = mode !== 'live';
+    R.stop.hidden = false;
+  }
+
+  function showError(head, words) {
+    setText(R.errH, head);
+    setText(R.errP, words || '');
+    R.err.hidden = false;
+  }
+
+  // ===================================================================================
+  // Replay
+  // ===================================================================================
+
+  function dayTwoAfter(model) {
+    const other = getOther && getOther(model);
+    return !isCarried(model) && other && isCarried(other) ? { label: 'Watch day two →', kind: 'day2' } : null;
+  }
+
+  function loadReplay(model, { label } = {}) {
+    L = null;
+    mode = 'replay';
     m = model;
     factor = baseFactor(model);
-    capUsd = null;
-    if (model.run.notice) { noticeRun.textContent = model.run.notice; noticeRun.hidden = false; } else noticeRun.hidden = true;
-    buildLedger();
-    for (const a of AGENTS) { clear(ag[a].cells); ag[a].cellEls = model.lanes[a].items.map((it) => { const c = el('i', { title: 'Q' + it.n }); ag[a].cells.append(c); return c; }); }
+    beats = beatPlan(model);
+    R.ctlReplay.hidden = false;
+    R.ctlLive.hidden = true;
+    R.err.hidden = true;
+    R.wait.hidden = true;
+    const kind = model.isMock ? 'mock' : 'recorded';
+    setRunLabel(label ? [label] : runChips(kind, model), model.isMock);
+    buildStrip(model);
     reset();
   }
 
   const endFacts = () => visibleFactIds(m, m.lanes.with.reachedCount);
   const startFacts = () => visibleFactIds(m, 0);
 
+  // Before play the brain shows what this run files by its end; play starts it from where the run began.
   function reset() {
     simMs = null; playing = false; ended = false; replayN = null; beatUntil = 0; flash = {}; narr = null; queue = [];
     firstSeen = new Set(); withShown = null; landAt = { without: new Map(), with: new Map() };
-    for (const k of Object.keys(tweens)) delete tweens[k];
-    tiles.saved.root.classList.remove('is-final');
-    seeResults.hidden = true;
-    sideEnd.hidden = true;
-    // before the run starts the brain shows what this run files by its end
-    center.setVisible(endFacts());
+    hideEnd();
+    center.setRun(m, endFacts());
     say({ text: introSentence(), tone: 'plain', n: null }, true);
     render(true);
   }
@@ -136,160 +420,17 @@ export function createDash({ center, announce, onEnd, onFilter, getOther }) {
   function introSentence() {
     const n = m.questions.length;
     const start = startFacts().length;
-    const end = endFacts().length;
     return isCarried(m)
-      ? 'Day two: ' + n + ' new questions. Press play and the brain goes back to the ' + start + ' ' + plural(start, 'fact', 'facts') + ' day one filed.'
-      : 'Two agents get the same ' + n + ' questions. The brain shows the ' + end + ' ' + plural(end, 'fact', 'facts') + ' this run files. Press play and it starts empty.';
+      ? 'Day two: the same team, ' + n + ' new questions. The brain starts with the ' + start + ' ' + plural(start, 'fact', 'facts') + ' day one filed.'
+      : 'Day one: the same ' + n + ' questions for both agents. The brain starts empty.';
   }
 
-  // ---- the ledger ------------------------------------------------------------------
-
-  function buildLedger() {
-    clear(ledgerBody);
-    rowsBuilt = m.questions.map((q) => {
-      const row = el('button', { type: 'button', class: 'lg-row is-empty', role: 'row', 'aria-disabled': 'true', data: { n: q.n }, title: q.text });
-      const st = q.contextId && q.contextId !== 'unlisted' ? q.contextId : null;
-      const cN = el('span', { class: 'c-n', role: 'cell', text: String(q.n) });
-      const cSt = el('span', { class: 'c-st', role: 'cell', text: st ? abbrOf(st) : '—' });
-      const cQ = el('span', { class: 'c-q', role: 'cell', text: '' });
-      const cells = {
-        without: { t: el('span', { class: 'c-v', role: 'cell' }), c: el('span', { class: 'c-v', role: 'cell' }) },
-        with: { b: el('span', { class: 'c-b', role: 'cell' }), t: el('span', { class: 'c-v', role: 'cell' }), c: el('span', { class: 'c-v', role: 'cell' }) },
-      };
-      row.append(cN, cSt, cQ, cells.without.t, cells.without.c, cells.with.b, cells.with.t, cells.with.c);
-      row.addEventListener('click', () => { if (row.getAttribute('aria-disabled') !== 'true') replayRow(q.n); });
-      ledgerBody.append(row);
-      return { n: q.n, row, cQ, cells, st, q, landed: { without: false, with: false } };
-    });
-    clear(ledgerTotal);
-    ledgerTotal.append(el('span', { class: 'c-n' }), el('span', { class: 'c-st' }), el('span', { class: 'c-q', role: 'cell', text: 'Total' }),
-      el('span', { class: 'c-v', role: 'cell', data: { k: 'wo-t' } }), el('span', { class: 'c-v', role: 'cell', data: { k: 'wo-c' } }),
-      el('span', { class: 'c-b', role: 'cell', data: { k: 'w-b' } }),
-      el('span', { class: 'c-v', role: 'cell', data: { k: 'w-t' } }), el('span', { class: 'c-v', role: 'cell', data: { k: 'w-c' } }));
-  }
-
-  function renderLedger(st) {
-    // the current row is the question the now line is about
-    const curN = replayN !== null ? replayN : narr && narr.n ? narr.n : null;
-    const allowed = { without: allowedCount(m.lanes.without, capUsd).allowed, with: allowedCount(m.lanes.with, capUsd).allowed };
-    for (const r of rowsBuilt) {
-      const idx = m.lanes.with.items.findIndex((i) => i.n === r.n);
-      const reached = AGENTS.some((a) => {
-        const s = st[a];
-        return s.doneCount > idx || (s.phase === 'working' && s.currentN === r.n);
-      });
-      const landedAny = AGENTS.some((a) => st[a].doneCount > idx);
-      setText(r.cQ, reached ? r.q.text : '');
-      r.row.classList.toggle('is-empty', !reached);
-      r.row.classList.toggle('is-waiting', reached && !landedAny);
-      r.row.setAttribute('aria-disabled', landedAny ? 'false' : 'true');
-      r.row.classList.toggle('is-current', r.n === curN);
-      r.row.classList.toggle('is-off', capUsd !== null && idx >= allowed.without && idx >= allowed.with);
-      r.row.classList.toggle('is-dim', !!filterState && r.st !== filterState);
-      for (const a of AGENTS) {
-        const c = r.cells[a];
-        const landed = st[a].doneCount > idx;
-        if (landed && !r.landed[a] && simMs !== null) { r.row.classList.remove('is-new'); void r.row.offsetWidth; r.row.classList.add('is-new'); }
-        r.landed[a] = landed;
-        for (const k of Object.keys(c)) c[k].classList.toggle('is-off', capUsd !== null && idx >= allowed[a]);
-        if (!landed) {
-          if (c.b) { setText(c.b, ''); c.b.className = 'c-b'; }
-          setText(c.t, ''); setText(c.c, '');
-          continue;
-        }
-        const it = itemOf(m, a, r.n);
-        if (c.b) {
-          const mk = markOf(m, a, r.n) || { mark: 'none', words: '' };
-          setText(c.b, mk.words);
-          c.b.className = 'c-b tone-' + mk.mark;
-          c.b.title = mk.words;
-        }
-        setText(c.t, cellSecs(it.ms));
-        setText(c.c, cellMoney(it.costUsd));
-      }
-    }
-    // the total row, once both lanes are over
-    const over = isOver(st);
-    ledgerTotal.hidden = !over;
-    const put = (k, v) => setText(ledgerTotal.querySelector('[data-k="' + k + '"]'), v);
-    put('wo-t', over ? cellSecs(st.without.clockMs) : '');
-    put('wo-c', over ? cellMoney(st.without.spentUsd) : '');
-    put('w-t', over ? cellSecs(st.with.clockMs) : '');
-    put('w-c', over ? cellMoney(st.with.spentUsd) : '');
-  }
-
-  // ---- the metrics -----------------------------------------------------------------
-
-  function tween(key, node, to, fmt) {
-    const t = tweens[key];
-    const from = t ? t.cur : to;
-    if (t && t.to === to) return;
-    tweens[key] = { from, to, cur: from, t0: performance.now(), node, fmt };
-    if (from === to) setText(node, fmt(to));
-  }
-  function stepTweens(now) {
-    for (const k of Object.keys(tweens)) {
-      const t = tweens[k];
-      const p = Math.min(1, (now - t.t0) / 420);
-      const e = 1 - Math.pow(1 - p, 4);
-      t.cur = t.from + (t.to - t.from) * e;
-      setText(t.node, t.fmt(p >= 1 ? t.to : t.cur));
-    }
-  }
-  function flashTile(name, hue) {
-    const t = tiles[name];
-    if (!t) return;
-    t.root.dataset.flash = hue;
-    t.root.classList.add('is-flash');
-    requestAnimationFrame(() => requestAnimationFrame(() => t.root.classList.remove('is-flash')));
-  }
-  const pctFmt = (v) => Math.round(Math.max(0, v)) + '%';
-
-  function renderMetrics(st) {
-    // a wrong-state step in progress counts once the now line is about it
-    const x = metricsAt(m, st, { includeCurrent: !!(narr && st.with.currentN === narr.n) || simMs === null });
-    const ahead = aheadOn(x);
-    // money saved: the share is the big number, the dollars and the cost per question the caption
-    tiles.saved.root.classList.toggle('is-muted', !ahead.money);
-    tween('saved', tiles.saved.v, ahead.money ? x.savedPct : 0, pctFmt);
-    const perQ = x.perQ.with !== null && x.perQ.without !== null ? moneyTile(x.perQ.with) + ' vs ' + moneyTile(x.perQ.without) + ' a question' : '';
-    const idle = simMs === null ? 'Counts from the first answer.' : null;
-    setText(tiles.saved.c, idle || (ahead.money ? moneyTile(x.savedUsd) + ' less · ' + (perQ || 'so far') : notAheadWords(x, 'money')));
-    tiles.time.root.classList.toggle('is-muted', !ahead.time);
-    tween('time', tiles.time.v, ahead.time ? x.fasterPct : 0, pctFmt);
-    setText(tiles.time.c, idle || (ahead.time ? clock(x.savedMs) + ' less waiting' : notAheadWords(x, 'time')));
-    setText(tiles.brain.v, x.fromBrain + '/' + x.total);
-    tiles.brain.root.classList.toggle('is-muted', x.fromBrain === 0);
-    setText(tiles.brain.c, x.withDone === 0 ? 'none answered yet' : x.fromBrain === 0 ? 'none yet' : x.onFile + ' with no web search' + (x.half ? ', ' + x.half + ' half' : ''));
-    tween('aside', tiles.aside.v, x.setAside, (v) => String(Math.round(v)));
-    tiles.aside.root.classList.toggle('has-aside', x.setAside > 0);
-    tiles.aside.root.classList.toggle('is-muted', x.setAside === 0);
-    setText(tiles.aside.c, x.setAside ? x.setAsideCaption : 'wrong-state rules, none yet');
-    const shown = simMs === null ? endFacts().length : x.facts;
-    setText(stageFacts, shown + ' ' + plural(shown, 'fact', 'facts') + ' on file' + (simMs === null ? ' after this run' : ''));
-    return x;
-  }
-
-  // ---- the cap (a query parameter and a key for tests; the results say it in words) ----
-
-  function setCap(usd) {
-    capUsd = isNum(usd) ? Math.max(0, usd) : null;
-    render(true);
-  }
-
-  // ---- narration -------------------------------------------------------------------
-
+  // ---- narration -----------------------------------------------------------------
   function paint() {
     const cur = narr;
-    nowLine.classList.add('is-swapping');
-    setTimeout(() => {
-      if (narr !== cur) return;
-      setText(nowLine, cur.text);
-      nowLine.classList.remove('is-swapping');
-      nowBox.classList.toggle('is-warn', cur.tone === 'warn');
-      if (announce && simMs !== null) announce(cur.text);
-    }, simMs === null || !playing ? 0 : 160);
-    renderQuestion(cur.n);
+    setNarr(cur.text, cur.tone);
+    if (announce && simMs !== null) announce(cur.text);
+    showQuestion(m, replayN !== null ? replayN : cur.n);
   }
   function show(e) {
     narr = { ...e, at: playClock };
@@ -310,6 +451,9 @@ export function createDash({ center, announce, onEnd, onFilter, getOther }) {
     // the web lines only fill gaps: a newer one replaces an older one, and none waits behind a moment
     queue = queue.filter((q) => q.who === 'with');
     if (e.who !== 'with' && queue.length) return;
+    // a routine line (one that does not slow the replay) never makes the run wait: in a long day,
+    // the newest routine line replaces the queued ones, and only the moments that matter stay queued
+    if (!e.beat) queue = queue.filter((q) => q.beat);
     queue.push(e);
   }
   function drain() {
@@ -318,19 +462,7 @@ export function createDash({ center, announce, onEnd, onFilter, getOther }) {
     if (playClock - narr.at >= hold) show(queue.shift());
   }
 
-  function renderQuestion(n) {
-    const q = n ? question(m, n) : null;
-    setText(nowQn, q ? 'Q' + q.n + ' of ' + m.questions.length : m.questions.length + ' questions');
-    const st = q && q.contextId && q.contextId !== 'unlisted' ? q.contextId : null;
-    nowState.hidden = !st;
-    if (st) setText(nowState.lastElementChild, stateLabel(m, st));
-    setText(nowQtext, q ? q.text : stateList());
-  }
-  function stateList() {
-    return 'Insurance claims rules in ' + m.run.contexts.map((c) => c.label).join(', ') + '.';
-  }
-
-  // A With Habitat step as one moment on the now line.
+  // A With Habitat step as one moment on the focal line.
   function withMoment(it, rateNow) {
     const s = withSentence(m, it.n);
     if (!s) return null;
@@ -342,30 +474,21 @@ export function createDash({ center, announce, onEnd, onFilter, getOther }) {
     return {
       text: s.text, tone: s.tone, n: it.n, who: 'with',
       hold: first ? FIRST_HOLD : MIN_HOLD,
-      beat: isMoment ? (first && (k === 'exact' || k === 'memory') ? FIRST_BEAT_MS : BEAT_MS) : 0,
+      beat: isMoment ? (beats.get(it.n) || 0) : 0,
       flash: k === 'wrong' ? settingAsideChip(m, it.n) : null,
-      fx: (late) => {
-        const ev = brainEvent(m, it.n, 'with', Math.max(900, playMs - late));
-        center.play(ev);
-        if (k === 'wrong') flashTile('aside', 'warn');
-      },
+      fx: (late) => { center.play(brainEvent(m, it.n, 'with', Math.max(900, playMs - late))); },
     };
   }
 
   // The sentence for the moment the viewer jumped to (no history needed).
   function narrationAt(st) {
     if (simMs === null) return { text: introSentence(), tone: 'plain', n: null };
-    if (isOver(st)) { const e = endSentence(m, capUsd, getOther && getOther()); return { ...e, n: null }; }
-    for (const a of AGENTS) {
-      if (st[a].phase === 'capped' && st[a].stopKind === 'applied') {
-        return { ...capSentence(m, a, st[a].stopAfterN, capUsd), n: st[a].stopAfterN + 1 };
-      }
-    }
+    if (isOver(st)) { const e = endSentence(m, null, getOther && getOther(m)); return { ...e, n: null }; }
     if (st.with.phase === 'working') { const s = withSentence(m, st.with.currentN); return { ...s, n: st.with.currentN, who: 'with' }; }
     if (st.without.phase === 'working') {
       const left = st.without.total - st.without.doneCount;
       if (st.with.phase === 'done' && boostNow(st) > 1) {
-        return { text: 'With Habitat is done. Without Habitat still has ' + left + ' ' + plural(left, 'question', 'questions') + ' to research, so the replay fast-forwards.', tone: 'plain', n: st.without.currentN };
+        return { text: 'With Habitat is done. Without Habitat has ' + left + ' ' + plural(left, 'question', 'questions') + ' to go.', tone: 'plain', n: st.without.currentN };
       }
       const s = withoutSentence(m, st.without.currentN, searchesSoFar(m.lanes.without, st.without.doneCount, true));
       return { ...s, n: st.without.currentN };
@@ -373,47 +496,35 @@ export function createDash({ center, announce, onEnd, onFilter, getOther }) {
     return { text: '', tone: 'plain', n: null };
   }
 
-  // ---- the per-frame view ------------------------------------------------------------
-
-  function isOver(st) {
-    return AGENTS.every((a) => st[a].phase === 'done' || st[a].phase === 'capped');
-  }
+  function isOver(st) { return AGENTS.every((a) => st[a].phase === 'done' || st[a].phase === 'capped'); }
   function boostNow(st) {
-    const from = fastForwardFrom(m, capUsd);
+    const from = fastForwardFrom(m, null);
     return from !== null && simMs !== null && simMs >= from && st.without.phase === 'working' ? FAST_FORWARD : 1;
   }
 
+  // ---- drawing a replay frame ------------------------------------------------------
   function render(full) {
-    if (!m) return;
-    const st = statesAt(m, simMs, capUsd);
+    if (mode !== 'replay' || !m) return;
+    const st = statesAt(m, simMs, null);
     for (const a of AGENTS) renderAgent(a, st);
-    renderPhoneAnswer(st);
-    const sig = [simMs === null ? 'x' : '', st.without.doneCount, st.with.doneCount, st.without.currentN, st.with.currentN, st.without.phase, st.with.phase, capUsd, replayN, filterState, narr && narr.n].join('|');
+    // the race clock, once: the recorded time both agents have been running
+    drawClock(simMs === null ? 0 : Math.min(simMs, Math.max(m.lanes.with.endMs, m.lanes.without.endMs)), 'Recorded time');
+    const sig = [simMs === null ? 'x' : '', st.without.doneCount, st.with.doneCount, st.with.currentN, replayN, narr && narr.n].join('|');
     if (full || sig !== lastSig) {
       lastSig = sig;
-      renderLedger(st);
-      renderMetrics(st);
+      const focusN = replayN !== null ? replayN : narr && narr.n ? narr.n : null;
+      drawStrip(m, st.with.doneCount, st.with.phase === 'working' ? st.with.currentN : null, focusN);
+      const sf = simMs === null ? null : metricsAt(m, st);
+      drawSoFar(sf);
+      for (const a of AGENTS) drawBars(m, a, simMs === null ? 0 : st[a].doneCount);
+      setText($('sf-k'), soFarLabel(sf, ended ? (isCarried(m) ? 'Day two' : 'Day one') : null));
     }
-    renderRate(st);
-    tPlay.replaceChildren(playing ? pauseIcon : playIcon);
-    tPlay.setAttribute('aria-label', playing ? 'Pause' : 'Play');
-    transport.classList.toggle('is-replaying', replayN !== null);
-    replaying.hidden = replayN === null;
-    if (replayN !== null) setText(replayingText, 'Replaying Q' + replayN);
-    $('t-back').disabled = simMs === null || simMs <= 0;
-    $('t-fwd').disabled = ended;
-    $('t-end').disabled = ended;
-    return st;
+    R.play.replaceChildren(playing ? pauseIcon : playIcon);
+    R.play.setAttribute('aria-label', playing ? 'Pause' : 'Play');
+    R.play.classList.toggle('is-playing', playing);
   }
 
-  function renderRate(st) {
-    const rate = factor * mult;
-    const ff = simMs !== null && boostNow(st) > 1;
-    setText(tRate, ff ? 'Fast-forward at ' + times(rate * FAST_FORWARD) + ' real time' : 'Replay at ' + times(rate) + ' real time');
-    tRate.classList.toggle('is-ff', ff);
-  }
-
-  // Which step an agent's panel is about: a just-landed answer stays up for a
+  // Which step an agent's card is about: a just-landed answer stays up for a
   // moment; then the step it is working on.
   function shownN(a, st) {
     const lane = m.lanes[a];
@@ -429,34 +540,26 @@ export function createDash({ center, announce, onEnd, onFilter, getOther }) {
   }
 
   function renderAgent(a, st) {
-    const v = ag[a];
     const s = st[a];
     const lane = m.lanes[a];
+    const total = m.questions.length;
+    const brain = a === 'with' ? lane.items.slice(0, s.doneCount).filter((i) => i.reached && i.fromMemory).length : null;
     if (replayN !== null) {
-      const rn = replayN;
-      const it = itemOf(m, a, rn);
-      setText(v.clock, clock(it && it.reached ? it.ms : 0));
-      setText(v.spent, money(it && it.reached ? it.costUsd : 0));
-      setText(v.done, 'Q' + rn);
-      setText(v.searches, String(it && it.reached ? Math.max(0, it.half.searches || 0) : 0));
-      const ls = landedStatus(m, a, rn);
-      setChip(v.chip, ls ? 'Q' + rn + ' · ' + ls.chip : 'Replaying Q' + rn, ls ? ls.tone : '');
-      setText(v.words, ls ? ls.words : '');
-      renderAnswer(v, a, it && it.reached ? rn : null, true);
-      v.ablock.classList.remove('is-dim');
+      const it = itemOf(m, a, replayN);
+      const ls = landedStatus(m, a, replayN);
+      drawAgent(a, {
+        time: { k: 'This answer', v: it && it.reached ? secsWords(it.ms) : '—' }, spentUsd: it && it.reached ? it.costUsd : 0,
+        done: s.doneCount, total, brain,
+        chip: ls ? 'Q' + replayN + ' · ' + ls.chip : 'Question ' + replayN, tone: ls ? ls.tone : '',
+        words: ls ? ls.words : '',
+      });
       return;
     }
-    setText(v.clock, clock(s.clockMs));
-    setText(v.spent, money(s.spentUsd));
-    setText(v.done, s.doneCount + '/' + s.total);
-    setText(v.searches, String(searchesSoFar(lane, s.doneCount, false)));
-    v.root.classList.toggle('is-stopped', s.phase === 'capped');
-    renderTrack(a, st);
     const n = shownN(a, st);
     const idx = n === null ? -1 : lane.items.findIndex((i) => i.n === n);
     const landed = n !== null && s.doneCount > idx;
     let status;
-    if (s.phase === 'waiting') status = agentStatus(m, a, s);
+    if (s.phase === 'waiting') status = { ...agentStatus(m, a, s), chip: 'Ready' };
     else if (s.phase === 'capped' || (s.phase === 'done' && !landed)) status = agentStatus(m, a, s);
     else if (landed) {
       const ls = landedStatus(m, a, n) || { chip: 'Answered', tone: '', words: '' };
@@ -467,108 +570,26 @@ export function createDash({ center, announce, onEnd, onFilter, getOther }) {
       if (f && f.n === n && f.until > playClock) status = f;
       status = { ...status, chip: 'Q' + n + ' · ' + status.chip };
     }
-    setChip(v.chip, status.chip, status.tone);
-    setText(v.words, status.words);
-    renderAnswer(v, a, landed ? n : null, true, !landed && s.phase === 'working' ? n : null, s);
-    v.ablock.classList.toggle('is-dim', !!(narr && narr.n && n !== null && n !== narr.n && simMs !== null && !ended));
+    const time = ownTime(lane.items.slice(0, s.doneCount), s.phase === 'done', s.clockMs);
+    drawAgent(a, { time, spentUsd: s.spentUsd, done: s.doneCount, total, brain, chip: status.chip, tone: status.tone, words: status.words, stopped: s.phase === 'capped' });
   }
 
-  // one cell per question, colored by where its answer came from
-  function renderTrack(a, st) {
-    const v = ag[a];
-    const s = st[a];
-    m.lanes[a].items.forEach((it, i) => {
-      const c = v.cellEls[i];
-      let cls = '';
-      if (i < s.doneCount) { const mk = markOf(m, a, it.n); cls = 'is-' + (mk ? mk.mark : 'none'); } else if (s.phase === 'working' && s.currentN === it.n) cls = 'is-now';
-      if (c.className !== cls) c.className = cls;
-    });
-    const fb = a === 'with' ? m.lanes.with.items.slice(0, s.doneCount).filter((i) => ['exact', 'memory', 'half'].includes(kindOf(i.half))).length : 0;
-    setText(v.trackl, s.doneCount === 0 ? m.questions.length + ' questions' : a === 'with' ? s.doneCount + ' done · ' + fb + ' from the brain' : s.doneCount + ' done · all from the web');
-  }
-
-  function setChip(node, text, tone) {
-    setText(node, text);
-    if (tone) node.dataset.tone = tone; else delete node.dataset.tone;
-  }
-
-  function sourceInto(node, a, n, h) {
-    clear(node);
-    const s = sourceLine(h);
-    const tail = basisTail(m, a, n);
-    if (s) {
-      node.append(el('b', { text: s.domain }), s.more > 0 ? ' +' + s.more : '', el('span', { class: 'basis', text: ' · ' + tail }));
-      node.title = tail + ': ' + (h.sources || []).map((x) => x.domain || x.title).join(', ');
-    } else if (tail) node.append(el('span', { class: 'basis', text: tail }));
-  }
-
-  // workingN: the step still running (its answer has not landed): one quiet line.
-  function renderAnswer(v, a, n, _known, workingN, s) {
-    const key = a + ':' + n + ':' + workingN + ':' + (replayN || '');
-    if (workingN !== null && workingN !== undefined) {
-      const line = workingLine(m, a, workingN, s ? s.currentElapsedMs : 0);
-      if (v.answer.dataset.key === key && v.answer.textContent === line) return;
-      v.answer.dataset.key = key;
-      setText(v.alabel, 'Answer to Q' + workingN);
-      v.answer.classList.add('is-empty');
-      setText(v.answer, line);
-      clear(v.source);
-      return;
-    }
-    if (v.answer.dataset.key === key) return;
-    v.answer.dataset.key = key;
-    if (n === null) {
-      setText(v.alabel, 'Answer');
-      setText(v.answer, 'Its first answer lands here, with its source.');
-      v.answer.classList.add('is-empty');
-      clear(v.source);
-      return;
-    }
-    const it = itemOf(m, a, n);
-    const h = it.half || {};
-    setText(v.alabel, 'Answer to Q' + n);
-    v.answer.classList.remove('is-empty');
-    setText(v.answer, h.answer || (h.note || 'No answer recorded.'));
-    v.answer.classList.toggle('is-short', String(h.answer || '').length < 160);
-    sourceInto(v.source, a, n, h);
-  }
-
-  function renderPhoneAnswer(st) {
-    if (!phoneAnswer) return;
-    const a = phoneWho;
-    const lane = m.lanes[a];
-    const n = replayN !== null ? replayN : st[a].doneCount > 0 ? lane.items[st[a].doneCount - 1].n : null;
-    const key = a + ':' + n;
-    if (phoneAnswer.dataset.key === key) return;
-    phoneAnswer.dataset.key = key;
-    clear(phoneAnswer);
-    const it = n !== null ? itemOf(m, a, n) : null;
-    phoneAnswer.append(el('p', { class: 'ag-alabel', text: n !== null ? 'Answer to Q' + n : 'Answer' }));
-    phoneAnswer.append(el('p', { class: 'answer' + (it ? '' : ' is-empty'), text: it ? (it.half.answer || 'No answer recorded.') : 'The first answer lands here, with its source.' }));
-    if (it) { const p = el('p', { class: 'source' }); sourceInto(p, a, n, it.half); phoneAnswer.append(p); }
-    if (m.run.notice) phoneAnswer.append(el('p', { class: 'pa-notice', text: m.run.notice }));
-  }
-
-  // ---- the clock -------------------------------------------------------------------
-
+  // ---- the clock -----------------------------------------------------------------
   function startEvents(prev, next) {
-    // items whose start falls in (prev, next]: one brain.play per agent and step
     const rateNow = factor * mult;
     for (const a of AGENTS) {
-      const { allowed } = allowedCount(m.lanes[a], capUsd);
+      const { allowed } = allowedCount(m.lanes[a], null);
       m.lanes[a].items.slice(0, allowed).forEach((it) => {
-        if (it.start > prev && it.start <= next || (prev < 0 && it.start === 0 && next >= 0)) onStart(a, it, rateNow);
-        if (it.end > prev && it.end <= next) onLand(a, it);
+        if ((it.start > prev && it.start <= next) || (prev < 0 && it.start === 0 && next >= 0)) onStart(a, it, rateNow);
+        if (it.end > prev && it.end <= next) landAt[a].set(it.n, playClock);
       });
     }
   }
-
   function onStart(a, it, rateNow) {
     if (a === 'without') {
       center.play(brainEvent(m, it.n, a, it.ms / rateNow));
-      if (simMs === null || simMs <= 0) return; // at the start the now line is With Habitat's first step
-      const st = statesAt(m, simMs, capUsd);
-      // the web line only when With Habitat has nothing new to say
+      if (simMs === null || simMs <= 0) return; // at the start the focal line is With Habitat's first step
+      const st = statesAt(m, simMs, null);
       const withBusy = st.with.phase === 'working';
       const stale = !narr || playClock - narr.at > 4200;
       if (!withBusy) { const s = narrationAt(st); say({ text: s.text, tone: s.tone, n: s.n, who: 'without' }); }
@@ -581,41 +602,25 @@ export function createDash({ center, announce, onEnd, onFilter, getOther }) {
     say(withMoment(it, rateNow));
   }
 
-  function onLand(a, it) {
-    landAt[a].set(it.n, playClock);
-    if (a !== 'with') return;
-    const k = kindOf(it.half);
-    if (k === 'exact' || k === 'memory') { flashTile('saved', 'brain'); flashTile('brain', 'brain'); }
-    else if (k === 'half') flashTile('brain', 'brain');
-  }
-
-  function frame(now) {
-    rafId = requestAnimationFrame(frame);
-    const dt = Math.min(100, lastFrame ? now - lastFrame : 16);
-    lastFrame = now;
-    stepTweens(now);
-    if (!m) return;
+  function frame(t) {
+    requestAnimationFrame(frame);
+    const dt = Math.min(100, lastFrame ? t - lastFrame : 16);
+    lastFrame = t;
+    if (mode === 'live') { renderLive(false); return; }
+    if (mode !== 'replay' || !m) return;
     if (playing && replayN === null) {
       playClock += dt;
-      const st0 = statesAt(m, simMs, capUsd);
+      const st0 = statesAt(m, simMs, null);
       const beat = playClock < beatUntil ? BEAT_RATE : 1;
       const rate = factor * mult * boostNow(st0) * beat;
       const prev = simMs;
       simMs = simMs + dt * rate;
       startEvents(prev, simMs);
       drain();
-      const st = statesAt(m, simMs, capUsd);
-      for (const a of AGENTS) {
-        if (st[a].phase === 'capped' && st0[a].phase !== 'capped' && st[a].stopKind === 'applied') {
-          const s = capSentence(m, a, st[a].stopAfterN, capUsd);
-          say({ text: s.text, tone: s.tone, n: st[a].stopAfterN + 1 }, true);
-        }
-      }
+      const st = statesAt(m, simMs, null);
       if (isOver(st) && !queue.length) finish();
-      render(false);
-    } else {
-      render(false);
     }
+    render(false);
   }
 
   function finish() {
@@ -623,29 +628,12 @@ export function createDash({ center, announce, onEnd, onFilter, getOther }) {
     ended = true;
     queue = [];
     withShown = null;
-    center.setVisible(visibleFactIds(m, statesAt(m, simMs, capUsd).with.doneCount));
-    const e = endSentence(m, capUsd, getOther && getOther());
+    center.setVisible(visibleFactIds(m, statesAt(m, simMs, null).with.doneCount));
+    const e = endSentence(m, null, getOther && getOther(m));
     say({ text: e.text, tone: e.tone, n: null }, true);
-    tiles.saved.root.classList.add('is-final');
-    flashTile('saved', 'brain');
-    seeResults.hidden = false;
-    renderSideEnd();
-    if (onEnd) onEnd();
+    showEnd({ next: dayTwoAfter(m) });
+    if (onEnded) onEnded({ mode: 'replay', model: m });
   }
-
-  // Under the legend at the end: the projection in one line, from day two's cost per question.
-  function renderSideEnd() {
-    const other = getOther && getOther();
-    const src = other && isCarried(other) ? other : m;
-    const x = metricsAt(src, statesAt(src, Infinity, null));
-    if (x.perQ.with === null || x.perQ.without === null) { sideEnd.hidden = true; return; }
-    const q = 10000;
-    const usd = (v) => '$' + Math.round(v).toLocaleString('en-US');
-    sideEnd.textContent = 'At 10,000 questions a month: ' + usd(x.perQ.without * q) + ' without, ' + usd(x.perQ.with * q) + ' with Habitat. Projected from ' + (src === m ? 'this run' : 'day two') + '.';
-    sideEnd.hidden = false;
-  }
-
-  // ---- controls --------------------------------------------------------------------
 
   function begin() {
     center.setVisible(startFacts());
@@ -655,7 +643,7 @@ export function createDash({ center, announce, onEnd, onFilter, getOther }) {
     simMs = 0;
   }
   function play() {
-    if (!m) return;
+    if (mode !== 'replay' || !m) return;
     if (replayN !== null) backToLive();
     if (ended) restart();
     playing = true;
@@ -664,71 +652,41 @@ export function createDash({ center, announce, onEnd, onFilter, getOther }) {
   }
   function pause() { playing = false; render(true); }
   function toggle() { if (playing) pause(); else play(); }
-  function restart() {
-    reset();
-    playing = true;
-    begin();
-  }
+  function restart() { reset(); playing = true; begin(); }
   function boundaries() {
     const b = new Set();
-    for (const a of AGENTS) {
-      const { allowed } = allowedCount(m.lanes[a], capUsd);
-      for (const it of m.lanes[a].items.slice(0, allowed)) { b.add(it.start); b.add(it.end); }
-    }
+    for (const a of AGENTS) for (const it of m.lanes[a].items.filter((i) => i.reached)) { b.add(it.start); b.add(it.end); }
     return [...b].sort((x, y) => x - y);
   }
-  // Jump to a moment on the recorded clock, paused. No animation: the brain is set, not played.
-  function seek(ms, { keepPlaying = false } = {}) {
-    if (replayN !== null) { replayN = null; }
-    const end = boundaries().pop() || 0;
-    simMs = Math.max(0, Math.min(end, ms));
-    playing = keepPlaying && simMs < end;
-    const st = statesAt(m, simMs, capUsd);
+  // Jump to a moment on the recorded clock, paused. The brain is set, not played.
+  function seek(ms) {
+    replayN = null;
+    const endMs = boundaries().pop() || 0;
+    simMs = Math.max(0, Math.min(endMs, ms));
+    playing = false;
+    const st = statesAt(m, simMs, null);
     ended = isOver(st);
-    flash = {};
-    queue = [];
-    withShown = null;
+    flash = {}; queue = []; withShown = null;
     landAt = { without: new Map(), with: new Map() };
     center.setVisible(visibleFactIds(m, st.with.doneCount));
     const s = narrationAt(st);
     say({ text: s.text || introSentence(), tone: s.tone, n: s.n, who: s.who }, true);
-    tiles.saved.root.classList.toggle('is-final', ended);
-    seeResults.hidden = !ended;
-    if (ended) renderSideEnd(); else sideEnd.hidden = true;
-    for (const k of Object.keys(tweens)) delete tweens[k];
+    if (ended) showEnd({ next: dayTwoAfter(m) }); else hideEnd();
     render(true);
   }
-  function stepFwd() {
-    if (simMs === null) { center.setVisible(startFacts()); simMs = 0; }
-    const next = boundaries().find((b) => b > simMs + 0.5);
-    if (next === undefined) return;
-    const prev = simMs;
-    seek(next + 0.01);
-    startEvents(prev, simMs);
-    const st = statesAt(m, simMs, capUsd);
-    const s = narrationAt(st);
-    say({ text: s.text, tone: s.tone, n: s.n, who: s.who }, true);
-    if (ended) finish();
-  }
-  function stepBack() {
-    if (simMs === null) return;
-    const prev = boundaries().filter((b) => b < simMs - 0.5).pop();
-    seek(prev === undefined ? 0 : prev + 0.01);
-  }
-  function skipEnd() {
-    seek(Infinity);
-    if (ended) finish();
-  }
+  function skipEnd() { seek(Infinity); if (ended) finish(); }
   function setSpeed(x) {
     mult = x;
-    for (const b of document.querySelectorAll('#speed-seg button')) b.setAttribute('aria-pressed', String(Number(b.dataset.speed) === x));
+    for (const b of document.querySelectorAll('#c-speed button')) b.setAttribute('aria-pressed', String(Number(b.dataset.speed) === x));
     render(true);
   }
-
-  // Click a landed row: that moment again, in the brain, the now line and both panels.
+  // A strip cell: that moment again, in the brain, the focal line and both meters.
   function replayRow(n) {
+    if (mode === 'live') { liveFocus(n); return; }
+    if (mode !== 'replay') return;
     const it = itemOf(m, 'with', n);
     const wo = itemOf(m, 'without', n);
+    if (!(it && it.reached) && !(wo && wo.reached)) return;
     playing = false;
     replayN = n;
     const before = m.lanes.with.items.findIndex((i) => i.n === n);
@@ -739,11 +697,10 @@ export function createDash({ center, announce, onEnd, onFilter, getOther }) {
     say({ text: s.text, tone: s.tone, n }, true);
     lastSig = '';
     render(true);
-    transport.querySelector('#t-live').focus({ preventScroll: true });
   }
   function backToLive() {
     replayN = null;
-    const st = statesAt(m, simMs, capUsd);
+    const st = statesAt(m, simMs, null);
     center.setVisible(simMs === null ? endFacts() : visibleFactIds(m, st.with.doneCount));
     const s = narrationAt(st);
     say({ text: s.text || introSentence(), tone: s.tone, n: s.n, who: s.who }, true);
@@ -751,58 +708,409 @@ export function createDash({ center, announce, onEnd, onFilter, getOther }) {
     render(true);
   }
 
-  function setFilter(stateId) {
-    filterState = stateId || null;
-    const chip = $('ledger-filter');
-    chip.hidden = !filterState;
-    if (filterState) chip.textContent = stateLabel(m, filterState) + ' only · clear';
+  // The moment just after question n lands for With Habitat (for stills and tests).
+  function atStep(n) {
+    if (mode !== 'replay') return;
+    const it = itemOf(m, 'with', n);
+    if (!it || !it.reached) return;
+    const k = kindOf(it.half);
+    const memory = k === 'exact' || k === 'memory' || k === 'half';
+    seek(memory ? it.end + 0.01 : it.start + 0.01);
+    const mo = withMoment(it, factor * mult);
+    if (mo) { mo.beat = 0; say(mo, true); }
+    if (k === 'wrong') flash.with = { ...settingAsideChip(m, n), n, until: Infinity };
     lastSig = '';
     render(true);
   }
-  $('ledger-filter').addEventListener('click', () => { setFilter(null); if (onFilter) onFilter(null); });
 
-  // wiring
-  tPlay.addEventListener('click', toggle);
-  $('t-replay').addEventListener('click', () => { restart(); render(true); });
-  $('t-back').addEventListener('click', () => { playing = false; stepBack(); });
-  $('t-fwd').addEventListener('click', () => { playing = false; stepFwd(); });
-  $('t-end').addEventListener('click', skipEnd);
-  $('t-live').addEventListener('click', backToLive);
-  for (const b of document.querySelectorAll('#speed-seg button')) b.addEventListener('click', () => setSpeed(Number(b.dataset.speed)));
-  for (const b of document.querySelectorAll('#answers-seg button')) {
-    b.addEventListener('click', () => {
-      phoneWho = b.dataset.who;
-      for (const x of document.querySelectorAll('#answers-seg button')) x.setAttribute('aria-pressed', String(x === b));
-      if (phoneAnswer) phoneAnswer.dataset.key = '';
-      render(true);
-    });
+  // ===================================================================================
+  // Live
+  // ===================================================================================
+
+  // session: { questions, contexts, setLabel, capUsd, carried (a prepared model whose
+  // facts carry over, or null), test (true when the run is test data), rehearsal (true
+  // when it goes to a local test API), next ({ label, kind } offered at the end) }
+  function startLive(session) {
+    mode = 'live';
+    m = null;
+    playing = false;
+    replayN = null;
+    const carried = session.carried || null;
+    const facts = carried ? carried.run.facts.map((f) => ({ ...f, filedAtStep: 0 })) : [];
+    const run = {
+      schema: 1, id: 'live-' + Date.now(), title: session.setLabel || 'Your live run',
+      provenance: { kind: session.rehearsal ? 'rehearsal' : session.test ? 'mock' : 'live-api', recordedAt: new Date().toISOString(), memoryAtStart: carried ? 'carried over from ' + carried.run.id : 'empty', models: {} },
+      caps: { withoutUsd: session.capUsd || null, withUsd: session.capUsd || null },
+      notice: (carried && carried.run.notice) || 'Agent research from public sources. Not legal advice. Not reviewed by a lawyer.',
+      contexts: mergeContexts(session.contexts || [], carried ? carried.run.contexts : []),
+      questions: (session.questions || []).map((q) => ({ n: q.n, text: q.text, contextId: q.contextId || 'unlisted' })),
+      steps: [], facts,
+      totals: { without: { costUsd: 0, ms: 0, answered: 0 }, with: { costUsd: 0, ms: 0, answered: 0 } },
+    };
+    L = {
+      run, model: prepare(run), session, t0: now(), test: !!session.test,
+      agents: { without: blankAgent(), with: blankAgent() },
+      hold: null, wait: null, warning: '', notes: [], ended: false, stopped: false, failed: false, focusN: null, pickN: null,
+      lastFactSig: '', capUsd: null, totalCap: session.capUsd || null, totalUsd: 0, endAt: null,
+    };
+    R.ctlReplay.hidden = true;
+    R.ctlLive.hidden = false;
+    R.stop.disabled = false;
+    R.err.hidden = true;
+    R.wait.hidden = true;
+    hideEnd();
+    setRunLabel(runChips(session.rehearsal ? 'rehearsal' : L.test ? 'live-test' : 'live', null, session.setLabel), L.test);
+    buildStrip(L.model);
+    syncBrain(true);
+    setNarr('Both agents are starting.', 'plain');
+    showQuestion(L.model, L.run.questions.length ? L.run.questions[0].n : null);
+    lastSig = '';
+    renderLive(true);
   }
-  void phoneMq;
-  rafId = requestAnimationFrame(frame);
+  function blankAgent() { return { n: null, phase: '', endAt: null, spentEvent: 0, startedAt: null }; }
+  function mergeContexts(a, b) {
+    const out = [];
+    for (const c of [...b, ...a]) if (c && c.id && !out.some((x) => x.id === c.id)) out.push({ id: c.id, label: c.label });
+    return out;
+  }
+  function ensureContext(id, label) {
+    if (!id || id === 'unlisted' || L.run.contexts.some((c) => c.id === id)) return;
+    L.run.contexts.push({ id, label: label || id });
+  }
+
+  // One event from HabitatLive.start({ onEvent }). Takes ({ type, ... }) or ('type', { ... }).
+  function liveEvent(evOrName, payload) {
+    if (mode !== 'live' || !L || L.ended) return;
+    const ev = typeof evOrName === 'string' ? { type: evOrName, ...(payload || {}) } : (evOrName || {});
+    const type = ev.type || ev.event || ev.name;
+    const A = ev.agent === 'with' || ev.agent === 'without' ? L.agents[ev.agent] : null;
+    switch (type) {
+      case 'run_start': {
+        const r = ev.run || ev;
+        if (Array.isArray(r.questions) && r.questions.length && !L.run.steps.length) {
+          L.run.questions = r.questions.map((q) => ({ n: q.n, text: q.text, contextId: q.contextId || 'unlisted' }));
+          for (const c of r.contexts || []) ensureContext(c.id, c.label);
+          // the brain the run starts with (day two: what day one filed)
+          for (const f of Array.isArray(r.facts) ? r.facts : []) if (f && f.id && !L.run.facts.some((x) => x.id === f.id)) { ensureContext(f.contextId); L.run.facts.push({ ...f, filedAtStep: 0 }); }
+          if (r.notice) L.run.notice = r.notice;
+          if (r.id) L.run.id = r.id;
+          L.model = prepare(L.run);
+          buildStrip(L.model);
+          syncBrain(true);
+          lastSig = '';
+        }
+        if (isNum(Number(r.capUsd)) && Number(r.capUsd) > 0) L.totalCap = Number(r.capUsd);
+        const kind = (r.provenance && r.provenance.kind) || (typeof ev.kind === 'string' ? ev.kind : null);
+        if (kind && kind !== 'live-api' && !L.test) { L.test = true; L.run.provenance.kind = kind; setRunLabel(runChips(kind === 'rehearsal' ? 'rehearsal' : 'live-test', null, L.session.setLabel), true); }
+        break;
+      }
+      case 'step_start': {
+        if (!A) break;
+        A.n = ev.n; A.phase = '';
+        if (A.startedAt === null) A.startedAt = now();
+        if (!L.run.questions.some((x) => x.n === ev.n) && ev.question) {
+          L.run.questions.push({ n: ev.n, text: String(ev.question), contextId: 'unlisted' });
+          L.model = prepare(L.run);
+          buildStrip(L.model);
+          lastSig = '';
+        }
+        if (ev.agent === 'without') center.play({ type: 'web', agent: 'without', stateId: stateOf(ev.n), n: ev.n, factIds: [], setAsideIds: [], learnedIds: [], durationMs: 6000, viaWeb: true });
+        if (!holding()) liveNarr(phaseWords(ev.agent, 'starting question ' + ev.n), 'plain', ev.n);
+        break;
+      }
+      case 'phase': {
+        if (!A) break;
+        A.phase = String(ev.text || '');
+        if (ev.n) A.n = ev.n;
+        if (!holding() && A.phase) liveNarr(phaseWords(ev.agent, A.phase), ev.agent === 'without' ? 'web' : 'plain', ev.n || A.n);
+        break;
+      }
+      case 'step_done': {
+        if (!A) break;
+        const n = ev.n || (ev.step && ev.step.n);
+        const half = ev.step && (ev.step[ev.agent] || (ev.step.status ? ev.step : null));
+        if (!half || !n) break;
+        let step = L.run.steps.find((s) => s.n === n);
+        if (!step) { step = { n, check: null }; L.run.steps.push(step); L.run.steps.sort((x, y) => x.n - y.n); }
+        step[ev.agent] = half;
+        if (ev.step && ev.step.check) step.check = ev.step.check;
+        const facts = [].concat(ev.facts || [], (ev.step && ev.step.facts) || [], half.facts || [])
+          .filter((f) => f && f.id && !L.run.facts.some((x) => x.id === f.id));
+        for (const f of facts) { ensureContext(f.contextId); L.run.facts.push({ ...f, filedAtStep: isNum(f.filedAtStep) ? f.filedAtStep : n }); }
+        for (const r of half.refused || []) ensureContext(r.contextId);
+        L.model = prepare(L.run);
+        A.n = null; A.phase = '';
+        if (L.model.lanes[ev.agent].reachedCount >= L.run.questions.length) A.endAt = now();
+        if (ev.agent === 'with') {
+          syncBrain(false);
+          // after a stop or a failure the questions left are closed off one by one: the stop stays the last word
+          if (!L.stopped && !L.failed && half.status === 'ok') {
+            const bev = brainEvent(L.model, n, 'with', 2400);
+            if (bev) center.play(bev);
+            const s = withSentence(L.model, n);
+            if (s) { liveNarr(s.text, s.tone, n, true); L.hold = { until: now() + LIVE_HOLD, n }; }
+          }
+        }
+        lastSig = '';
+        break;
+      }
+      case 'wait': {
+        const secs = Math.max(0, Number(ev.seconds) || 0);
+        L.wait = { until: now() + secs * 1000, seconds: secs, reason: ev.reason || '' };
+        break;
+      }
+      case 'spend': {
+        const usd = Number(ev.usd);
+        if (A && isNum(usd)) A.spentEvent = Math.max(A.spentEvent, usd);
+        if (isNum(Number(ev.totalUsd))) L.totalUsd = Math.max(L.totalUsd || 0, Number(ev.totalUsd));
+        if (isNum(Number(ev.totalCapUsd)) && Number(ev.totalCapUsd) > 0) L.totalCap = Number(ev.totalCapUsd);
+        else if (A && isNum(Number(ev.capUsd)) && Number(ev.capUsd) > 0) L.capUsd = Number(ev.capUsd);
+        break;
+      }
+      case 'check': {
+        const step = L.run.steps.find((s) => s.n === ev.n);
+        if (step && ev.check) { step.check = ev.check; L.model = prepare(L.run); }
+        break;
+      }
+      case 'warning': {
+        // every note is kept for the results; only one about a stop, a cap or a failure is shown during the run
+        const text = String(ev.text || ev.message || '').trim();
+        if (text && !L.notes.includes(text)) L.notes.push(text);
+        if (/stopp|cap\b|failed|error|could not/i.test(text)) L.warning = text;
+        break;
+      }
+      case 'error': {
+        liveFailed({ code: ev.code, message: ev.message });
+        break;
+      }
+      case 'run_done': {
+        if (ev.run) liveDone(ev.run);
+        break;
+      }
+      default: break;
+    }
+    renderLive(true);
+  }
+  const holding = () => L && L.hold && L.hold.until > now();
+  function liveNarr(text, tone, n, force) {
+    const t = now();
+    if (!force && L.narrAt && t - L.narrAt < LIVE_MIN) { L.pending = { text, tone, n }; return; }
+    L.pending = null;
+    L.narrAt = t;
+    setNarr(text, tone);
+    if (n) { showQuestion(L.model, n); L.focusN = n; lastSig = ''; }
+    if (announce) announce(text);
+  }
+  function stateOf(n) {
+    const q = L.run.questions.find((x) => x.n === n);
+    return q && q.contextId && q.contextId !== 'unlisted' ? q.contextId : null;
+  }
+  function syncBrain(force) {
+    const sig = L.run.facts.length + ':' + L.run.contexts.length;
+    const visible = visibleFactIds(L.model, L.model.lanes.with.reachedCount);
+    if (force || sig !== L.lastFactSig) { L.lastFactSig = sig; center.setRun(L.model, visible); } else center.setVisible(visible);
+  }
+  const laneSpent = (lane) => (lane.reachedCount ? lane.items[lane.reachedCount - 1].cumUsd : 0);
+
+  function renderLive(full) {
+    if (mode !== 'live' || !L) return;
+    const t = now();
+    if (L.pending && !holding() && t - L.narrAt >= LIVE_MIN && !L.ended && !L.stopped && !L.failed) { const pnd = L.pending; liveNarr(pnd.text, pnd.tone, pnd.n, true); }
+    const over = L.ended || L.stopped || L.failed;
+    const total = L.run.questions.length;
+    for (const a of AGENTS) {
+      const A = L.agents[a];
+      const lane = L.model.lanes[a];
+      const done = lane.reachedCount;
+      // "Answered" counts answers; a question that failed or was never run is not one
+      const answered = lane.items.filter((i) => i.reached && i.ok).length;
+      const spent = Math.max(laneSpent(lane), A.spentEvent);
+      const until = A.endAt || (over ? L.endAt || t : t);
+      const clockMs = A.startedAt === null ? 0 : until - L.t0;
+      let chip; let tone = ''; let words;
+      if (A.n !== null && !over) {
+        chip = 'Q' + A.n + ' · ' + (a === 'without' ? 'On the web' : 'Working');
+        tone = a === 'without' ? 'web' : '';
+        words = A.phase ? A.phase.charAt(0).toUpperCase() + A.phase.slice(1) : 'Working on question ' + A.n + '.';
+      } else if (over && (L.stopped || L.failed) && answered < total) {
+        chip = L.stopped ? 'Stopped' : 'Stopped by an error';
+        words = answered + ' of ' + total + ' answered before it stopped.';
+      } else if (done >= total && total > 0) {
+        chip = a === 'with' ? 'Done · ' + lane.items.filter((i) => i.fromMemory).length + ' from the brain' : 'Done';
+        words = a === 'with' ? lane.items.filter((i) => i.fromMemory).length + ' of ' + total + ' answered from the brain.' : 'All ' + done + ' researched on the web.';
+      } else if (done > 0) {
+        const n = lane.items[done - 1].n;
+        const ls = landedStatus(L.model, a, n);
+        chip = over ? (L.stopped ? 'Stopped' : L.failed ? 'Stopped by an error' : 'Stopped early') : 'Q' + n + ' · ' + (ls ? ls.chip : 'Answered');
+        tone = over ? '' : (ls ? ls.tone : '');
+        words = ls ? ls.words : '';
+      } else {
+        chip = L.stopped ? 'Stopped' : L.failed ? 'Stopped by an error' : 'Starting';
+        words = a === 'with' ? 'Asks the brain first. Researches only what is missing.' : 'Researches every question on the web. Keeps nothing.';
+      }
+      const brain = a === 'with' ? lane.items.filter((i) => i.reached && i.fromMemory).length : null;
+      const time = ownTime(lane.items.filter((i) => i.reached), total > 0 && answered >= total && !!A.endAt, Math.max(0, clockMs));
+      drawAgent(a, { time, spentUsd: spent, done: answered, total, brain, chip, tone, words });
+    }
+    // the race clock, once: wall time since both agents started
+    drawClock(L.t0 ? Math.max(0, (over ? L.endAt || t : t) - L.t0) : 0, 'Time');
+    const wDone = L.model.lanes.with.reachedCount;
+    if (full || lastSig !== 'live') {
+      lastSig = 'live';
+      const sf = finalMetrics(L.model);
+      drawSoFar(sf);
+      drawStrip(L.model, wDone, over ? null : L.agents.with.n, L.focusN);
+      for (const a of AGENTS) drawBars(L.model, a, L.model.lanes[a].reachedCount);
+      setText($('sf-k'), soFarLabel(sf, L.ended ? 'Your run' : null));
+    }
+    // waiting on the API, said as it is
+    if (L.wait && L.wait.until > t && !over) {
+      const left = Math.ceil((L.wait.until - t) / 1000);
+      R.wait.hidden = false;
+      R.wait.classList.remove('is-note');
+      setText(R.wait, 'The API asked us to wait ' + L.wait.seconds + ' ' + plural(L.wait.seconds, 'second', 'seconds') + '. Going on in ' + left + ' s.');
+    } else if (L.warning) {
+      R.wait.hidden = false;
+      R.wait.classList.add('is-note');
+      setText(R.wait, L.warning);
+    } else R.wait.hidden = true;
+    const agentsUsd = AGENTS.reduce((s, a) => s + Math.max(laneSpent(L.model.lanes[a]), L.agents[a].spentEvent), 0);
+    const spentAll = Math.max(agentsUsd, L.totalUsd || 0);
+    const cap = L.totalCap || null;
+    setText(R.meter, (L.test ? 'Spent in this test run' : 'Spent on your key') + ': ' + money(spentAll) + (isNum(cap) ? ' of the $' + cap.toFixed(2) + ' cap' : isNum(L.capUsd) ? ' · each agent stops at $' + L.capUsd.toFixed(2) : ''));
+  }
+
+  function liveFocus(n) {
+    if (!L) return;
+    const it = itemOf(L.model, 'with', n);
+    const wo = itemOf(L.model, 'without', n);
+    if (!(it && it.reached) && !(wo && wo.reached)) return;
+    L.pickN = n;
+    L.focusN = n;
+    showQuestion(L.model, n);
+    const s = it && it.reached ? withSentence(L.model, n) : null;
+    if (s) setNarr(s.text, s.tone);
+    lastSig = '';
+    renderLive(true);
+  }
+
+  // The finished run file from HabitatLive (its run_done event, or start()'s promise).
+  function liveDone(run) {
+    if (!L) return null;
+    if (L.ended) return L.final || null;
+    let final = null;
+    try { final = prepare(run); } catch (e) { console.warn('The live run file could not be read:', e); }
+    if (!final) { liveFailed({ code: 'bad_run', message: 'The finished run could not be read' }); return null; }
+    const wasStopped = L.stopped;
+    const wasFailed = L.failed;
+    L.ended = true;
+    L.endAt = L.endAt || now();
+    for (const a of AGENTS) if (!L.agents[a].endAt) L.agents[a].endAt = L.endAt;
+    R.stop.disabled = true;
+    L.final = final;
+    L.model = final;
+    L.run = final.run;
+    if (final.isMock && !L.test) { L.test = true; setRunLabel(runChips('live-test', null, L.session.setLabel), true); }
+    syncBrain(true);
+    // the questions both agents answered: the only ones the results compare
+    const t = final.run.totals || {};
+    const both = t.comparable && Array.isArray(t.comparable.steps) ? t.comparable.steps.length : Math.min(final.lanes.with.reachedCount, final.lanes.without.reachedCount);
+    const complete = !!t.allAnswered;
+    showQuestion(final, null);
+    if (wasFailed) {
+      // the error stays on screen, said plainly; the results cover only what both agents answered
+      if (both) showEnd({ results: true });
+    } else {
+      const e = endSentence(final, null, null);
+      const text = wasStopped || !complete ? e.text.replace(/^Done\b/, 'Stopped') : e.text;
+      setNarr(text, e.tone);
+      if (both || complete) showEnd({ next: complete && !wasStopped ? (L.session.next || null) : null });
+      // nothing both agents answered: say so, and show the way back
+      else showError(wasStopped ? 'Stopped before there was anything to compare.' : 'The run ended before there was anything to compare.',
+        'Both agents have to answer at least one of the same questions. Start again from step 1, or watch the recorded run.');
+    }
+    lastSig = '';
+    renderLive(true);
+    if (onEnded && (complete || both)) onEnded({ mode: 'live', model: final, session: L.session, partial: !complete, notes: L.notes.slice() });
+    return final;
+  }
+
+  // A live run that ended without a run file: stopped by the visitor, or an error.
+  function liveFailed(err) {
+    if (!L || L.ended || L.stopped || L.failed) return;
+    const aborted = !!err && (err.name === 'AbortError' || err.code === 'aborted' || err.code === 'stopped');
+    L.endAt = now();
+    R.stop.disabled = true;
+    const both = Math.min(L.model.lanes.with.reachedCount, L.model.lanes.without.reachedCount);
+    if (aborted) {
+      L.stopped = true;
+      setNarr(both ? 'Stopped after ' + both + ' ' + plural(both, 'question', 'questions') + ' both agents answered. Nothing more is being spent.' : 'Stopped. Nothing more is being spent on your key.', 'plain');
+      if (both) {
+        showEnd({ results: true });
+        if (onEnded) onEnded({ mode: 'live', model: L.model, session: L.session, partial: true, notes: L.notes.slice() });
+      }
+    } else {
+      L.failed = true;
+      const msg = (err && err.message) || 'something went wrong';
+      // "The live run stopped: this key's account is out of credit ..." (a leading capital is made small, not an acronym)
+      // only its first sentence: the panel below has the whole message and what to do
+      const first = (msg.match(/^.*?[.!?](?=\s|$)/) || [msg])[0];
+      const said = /^[A-Z][a-z]/.test(first) ? first.charAt(0).toLowerCase() + first.slice(1) : first;
+      setNarr('The live run stopped: ' + said.replace(/\.$/, '') + '.', 'warn');
+      showError(errorHead(err), msg);
+    }
+    lastSig = '';
+    renderLive(true);
+  }
+  // The live engine's failure codes come first (lib/live.js): its messages name the key
+  // for other failures too ("this key's account is out of credit").
+  const ERROR_HEAD = {
+    auth: 'Anthropic did not accept the key.',
+    credit: 'The key is out of credit or at its spending limit.',
+    permission: 'This key cannot make the calls this demo needs.',
+    rate_limited: 'The API is busy. Try again in a few minutes.',
+    network: 'This browser could not reach the API.',
+  };
+  function errorHead(err) {
+    if (err && ERROR_HEAD[err.code]) return ERROR_HEAD[err.code];
+    const c = String((err && (err.code || err.status)) || '') + ' ' + String((err && err.message) || '');
+    if (/key|auth|401|403|permission/i.test(c)) return 'Anthropic did not accept the key.';
+    if (/credit|billing|402|balance/i.test(c)) return 'The key has no credit left.';
+    if (/rate|429|overload|529/i.test(c)) return 'The API is busy. Try again in a minute.';
+    if (/network|fetch|cors|offline/i.test(c)) return 'This browser could not reach the API.';
+    if (/cap/i.test(c)) return 'The run reached its spending cap.';
+    return 'The live run stopped.';
+  }
+
+  // ===================================================================================
+  // The controls
+  // ===================================================================================
+
+  R.play.addEventListener('click', toggle);
+  // skip to the results: the replay is set at its end (so the run counts as watched), then step 3
+  R.skip.addEventListener('click', () => { if (mode === 'replay' && !ended) skipEnd(); if (onResults) onResults(); });
+  for (const b of document.querySelectorAll('#c-speed button')) b.addEventListener('click', () => setSpeed(Number(b.dataset.speed)));
+  R.stop.addEventListener('click', () => { if (onStop) onStop(); });
+  R.endResults.addEventListener('click', () => { if (onResults) onResults(); });
+  R.endNext.addEventListener('click', () => { if (nextAction && onNext) onNext(nextAction); });
+  R.again.addEventListener('click', () => { if (mode === 'replay') { restart(); render(true); } });
+  R.errBack.addEventListener('click', () => { if (onBack) onBack(); });
+
+  requestAnimationFrame(frame);
 
   return {
-    load, play, pause, toggle, restart, stepFwd, stepBack, skipEnd, setSpeed, seek, setCap, replayRow, backToLive, setFilter,
+    loadReplay, play, pause, toggle, restart, skipEnd, setSpeed, seek, replayRow, backToLive, atStep,
+    startLive, liveEvent, liveDone, liveFailed,
+    // the run has no dialog of its own any more (every question is in the results); kept for callers
+    closeLedger() {},
+    get mode() { return mode; },
     get playing() { return playing; },
-    get started() { return simMs !== null; },
-    get ended() { return ended; },
+    get started() { return mode === 'live' ? true : simMs !== null; },
+    get ended() { return mode === 'live' ? !!(L && (L.ended || L.stopped || L.failed)) : ended; },
+    get liveRunning() { return mode === 'live' && !!L && !L.ended && !L.stopped && !L.failed; },
     get simMs() { return simMs; },
     get factor() { return factor; },
-    get narration() { return narr ? narr.text : ''; },
-    atStep(n) {
-      // the moment just after question n landed for With Habitat (for stills and tests)
-      const it = itemOf(m, 'with', n);
-      if (!it || !it.reached) return;
-      const k = kindOf(it.half);
-      // a memory answer is shown just after it lands; anything else at its start
-      const memory = k === 'exact' || k === 'memory' || k === 'half';
-      const at = memory ? it.end + 0.01 : it.start + 0.01;
-      seek(at);
-      const mo = withMoment(it, factor * mult);
-      if (mo) { say(mo, true); if (mo.flash) flash.with = { ...mo.flash, n, until: playClock + 1e9 }; }
-      if (memory) onLand('with', it);
-      withShown = n;
-      render(true);
-    },
-    destroy() { cancelAnimationFrame(rafId); },
+    get narration() { return R.narr.textContent; },
+    get model() { return mode === 'live' ? (L && L.model) : m; },
   };
 }

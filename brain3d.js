@@ -1,34 +1,73 @@
-/* Habitat centerpiece: the company brain and its ecosystem.
+/* Habitat centerpiece: the web rebuilt for agents, with the brain at its center.
  * Defines window.HabitatBrain.create(container, options). See SPEC-B (section 6) for the interface.
+ * Two views of one scene:
+ *   'ecosystem': the whole place. The core brain (the field's shared, vetted knowledge) is the base, your
+ *                company brain sits on top of it, other companies' private brains around it, your agents at
+ *                work, and the open web as the far field.
+ * highlight('agents' | 'company' | 'core' | 'web' | null) makes one part stand out in either view.
+ *   'hero' | 'race' | 'ask' | 'rest': the camera moves in to your company brain (live), with the core brain
+ *                still in view below it as the layer underneath.
+ *   'opening' (1.3.0): the ecosystem framed on your company brain, large: the core brain rising under it, the
+ *                open web a ring around it, your agents at work; only the two brains are labeled at rest.
  * WebGL through three.js r128 (global THREE) when present; otherwise a canvas2d version of the same model.
- * Every mark is data: regions are the run's states, nodes are the run's facts, pulses are recorded steps. */
+ * In the company brain every mark is data: regions are the run's states, nodes are the run's facts, pulses are
+ * recorded steps. The ecosystem view adds an illustration of agents at work: no numbers (a trip into the brain
+ * lights a fact that is really on file).
+ * 1.3.0 also: a state says "Texas · 7 facts on file" on hover and emits pick on click, tap or Enter (the arrow
+ * keys go through the states); states(), stateAnchor(id), pointState(id, opt), keepClear(rects), the 'point'
+ * event, --brain-zoom on the container; play() captions its moments ("Texas · from the brain", "Texas rule
+ * set aside", "Filed 2 facts"); every label is 13px or more. */
 (function () {
   'use strict';
   if (typeof window === 'undefined') return;
 
   var DEFAULT_NOTICE = 'Agent research from public sources. Not legal advice. Not reviewed by a lawyer.';
+  // Each token is read from the container's CSS; a list means "the first one that is set".
   var TOKENS = {
-    bg: ['--brain-bg', '#07080A'], ink: ['--brain-ink', '#C9D2E3'], accent: ['--brain-accent', '#F5A524'],
-    refuse: ['--brain-refuse', '#FF6B5A'], other: ['--brain-other', '#8A93A6'], web: ['--brain-web', '#3A4458'],
-    dim: ['--brain-dim', '#5B6478']
+    bg: [['--brain-bg'], '#07080A'], ink: [['--brain-ink'], '#C9D2E3'], accent: [['--brain-accent', '--brain'], '#45F0A5'],
+    company: [['--brain-company', '--brain-accent'], '#45F0A5'], agents: [['--brain-agents', '--brain-accent'], '#6CCBFF'],
+    refuse: [['--brain-refuse', '--warn'], '#FFC444'], other: [['--brain-other'], '#FF7B5C'], trip: [['--brain-trip', '--brain-other'], '#FF7B5C'],
+    web: [['--brain-web'], '#4A4F66'], dim: [['--brain-dim'], '#5B6478'], core: [['--brain-core'], '#A896FF'], core2: [['--brain-core-2'], ''],
+    ghost: [['--brain-ghost'], '#9AA7C0']
   };
+  // oc: points per other company's brain; core: points on the core brain's contour lines
   var TIERS = {
-    high: { cortex: 26000, core: 4000, web: 3000, pr: 2 },
-    auto: { cortex: 18000, core: 3200, web: 2000, pr: 1.5 },
-    low: { cortex: 9000, core: 1800, web: 1200, pr: 1 },
-    c2d: { cortex: 3500, core: 1000, web: 600, pr: 1 }
+    high: { cortex: 26000, core: 12000, web: 3000, oc: 1500, pr: 2 },
+    auto: { cortex: 18000, core: 9000, web: 2400, oc: 1100, pr: 1.5 },
+    low: { cortex: 9000, core: 5200, web: 1400, oc: 650, pr: 1 },
+    c2d: { cortex: 3500, core: 2600, web: 600, oc: 320, pr: 1 }
   };
   var MODES = {
     // fill: the brain's height as a share of the box height; fillW: its length as a share of the box width
-    // (the smaller wins); ring: the open web's radius as a multiple of the brain's half length
-    hero: { yaw: -62, pitch: 18, fill: 0.70, fillW: 0.64, ring: 1.22, base: 2.3, gain: 1.7 },
-    race: { yaw: -58, pitch: 22, fill: 0.72, fillW: 0.66, ring: 1.10, base: 2.1, gain: 1.65 },
-    ask: { yaw: -58, pitch: 22, fill: 0.70, fillW: 0.66, ring: 1.12, base: 2.1, gain: 1.6 },
-    rest: { yaw: -62, pitch: 16, fill: 0.64, fillW: 0.62, ring: 1.22, base: 2.3, gain: 1.7 }
+    // (the smaller wins); ring: the open web's radius as a multiple of the brain's half length;
+    // lift: how far the brain sits above the box's center, as a share of its height (room for the core below)
+    ecosystem: { eco: 1, yaw: -18, pitch: 13, fill: 0.84, fillW: 0.9, ring: 1.22, base: 1.9, gain: 1.75 },
+    // the opening: the same place, framed on your company brain (large and dense), the core brain rising under it, the open web a ring around it,
+    // your agents at work around it; only the two brains are labeled at rest
+    opening: { eco: 1, you: 1, wring: 0, yaw: -16, pitch: 14, fill: 0.46, fillW: 0.5, ring: 1.65, base: 2.35, gain: 1.75, lift: 0.13 },
+    hero: { yaw: -62, pitch: 18, fill: 0.7, fillW: 0.62, ring: 1.22, base: 2.3, gain: 1.7, lift: 0.07 },
+    race: { yaw: -58, pitch: 22, fill: 0.68, fillW: 0.64, ring: 1.10, base: 2.1, gain: 1.65, lift: 0.04 },
+    ask: { yaw: -58, pitch: 22, fill: 0.68, fillW: 0.64, ring: 1.12, base: 2.1, gain: 1.6, lift: 0.04 },
+    rest: { yaw: -62, pitch: 16, fill: 0.60, fillW: 0.60, ring: 1.22, base: 2.3, gain: 1.7, lift: 0.07 }
   };
-  // State hues: the page's own state tokens when it has them (--st-ca ...), so a CA row and the CA region match.
+  var PARTS = ['agents', 'company', 'core', 'web'];
+  // The ecosystem's layout, relative to the core brain's center (y up, z toward the viewer of the ecosystem view):
+  // [angle around the core in degrees, distance from its axis, height above its center, scale].
+  // The first row is your company brain (on top of the core, so the core stays under it in the company view);
+  // the rest are other companies around it.
+  var ECO = {
+    coreScale: 1.7, coreRot: 72,
+    rows: [[-30, 0.55, 2.6, 1], [58, 3.05, 1.55, 0.5], [108, 3.15, 2.3, 0.46], [158, 2.95, 1.7, 0.44],
+      [-150, 3.0, 2.35, 0.45], [-96, 3.15, 1.5, 0.47]],
+    // how each brain is turned in the ecosystem view: a three-quarter side view, swaying a little
+    face: [64, 74, 84, 60, 80, 70],
+    webR: 7.2
+  };
+  // State hues: the page's own tokens when it has them (--brain-st-<id>, --st-ca ..., --brain-state-N), so a CA
+  // row and the CA region match. The defaults keep clear of the event colors (mint brain, amber refusal, coral web).
   var HUE_KEY = { california: 'ca', florida: 'fl', georgia: 'ga', new_york: 'ny', ohio: 'oh', texas: 'tx' };
-  var HUE_ORDER = ['ca', 'fl', 'ga', 'ny', 'oh', 'tx'];
+  var STATE_HUES = { tx: [0.76, 0.14, 32], ca: [0.78, 0.115, 232], fl: [0.80, 0.115, 190], ny: [0.75, 0.135, 322], oh: [0.85, 0.115, 98], ga: [0.79, 0.12, 0] };
+  var EXTRA_HUES = [262, 210, 345, 120, 20, 300, 180, 50];
   function oklch(L, C, hDeg) {
     var h = hDeg * Math.PI / 180, a = C * Math.cos(h), b = C * Math.sin(h);
     var l_ = L + 0.3963377774 * a + 0.2158037573 * b, m_ = L - 0.1055613458 * a - 0.0638541728 * b, s_ = L - 0.0894841775 * a - 1.2914855480 * b;
@@ -41,6 +80,7 @@
     return String(id || '').split('_').map(function (w) { return w ? w.charAt(0).toUpperCase() + w.slice(1) : w; }).join(' ');
   }
   var DEG = Math.PI / 180;
+  var OPEN_FACE = 70;   // the opening's view: the brain turned this many degrees from the camera, a three-quarter side view
   var BRAIN_C = [0, 0.02, -0.06];   // a point well inside the cerebrum, used for directions
   var TARGET_Y = 0.0;
 
@@ -356,38 +396,104 @@
         nrm[i * 3] = cn[k * 3]; nrm[i * 3 + 1] = cn[k * 3 + 1]; nrm[i * 3 + 2] = cn[k * 3 + 2];
         groove[i] = cg[k]; crest[i] = cc[k]; deep[i] = cd[k]; part[i] = cp[k];
       }
-      var cf = 0.85, ck = thin(NC, false, cf);
-      if (ck.length < NC * 0.95) { cf *= Math.sqrt(ck.length / (NC * 1.04)); ck = thin(NC, false, cf); }
-      if (ck.length > NC) ck.length = NC;
-      var core = new Float32Array(ck.length * 3);
-      for (i = 0; i < ck.length; i++) { k = ck[i]; core[i * 3] = cand[k * 3] * 0.55; core[i * 3 + 1] = cand[k * 3 + 1] * 0.55; core[i * 3 + 2] = cand[k * 3 + 2] * 0.55; }
-      return { n: n, pos: pos, nrm: nrm, groove: groove, crest: crest, deep: deep, part: part, core: core, area: area };
+      void NC;
+      return { n: n, pos: pos, nrm: nrm, groove: groove, crest: crest, deep: deep, part: part, area: area };
+    }
+
+    // The core brain's material: the same anatomy cut into even horizontal slices, each slice's outline drawn as
+    // a fine dotted line. It reads as a mapped, structured atlas next to the company brain's organic cloud.
+    // Returns about `total` points; per point its slice height (0 bottom .. 1 top) and its hemisphere.
+    function contours(total, levels) {
+      var LV = levels || 26, y0 = -0.50, y1 = 0.79, runs = [], len = 0, NA = 300;
+      for (var li = 0; li < LV; li++) {
+        var y = y0 + (y1 - y0) * li / (LV - 1);
+        for (var hs = -1; hs <= 1; hs += 2) {
+          var cx = hs * 0.40, cz = -0.08, pts = [], prev = -1;
+          for (var ai = 0; ai <= NA; ai++) {
+            var an = (ai % NA) / NA * Math.PI * 2 + (hs > 0 ? Math.PI : 0), dx = Math.cos(an), dz = Math.sin(an);
+            var hit = -1, r, k;
+            if (prev < 0) {
+              for (k = 0; k <= 80; k++) { r = 1.6 - k * 0.02; if (sdf(cx + dx * r, y, cz + dz * r) < 0) { hit = r; break; } }
+            } else {
+              r = prev + 0.12;
+              if (sdf(cx + dx * r, y, cz + dz * r) < 0) { for (k = 0; k < 40 && sdf(cx + dx * r, y, cz + dz * r) < 0; k++) r += 0.02; hit = r - 0.02; }
+              else { for (k = 0; k < 90; k++) { r -= 0.02; if (r < 0.01) break; if (sdf(cx + dx * r, y, cz + dz * r) < 0) { hit = r; break; } } }
+            }
+            if (hit < 0) { prev = -1; pts.push(null); continue; }
+            var lo = hit, hi = hit + 0.02;
+            for (var b = 0; b < 7; b++) { var m = (lo + hi) / 2; if (sdf(cx + dx * m, y, cz + dz * m) < 0) lo = m; else hi = m; }
+            prev = (lo + hi) / 2;
+            var px = cx + dx * prev, pz = cz + dz * prev;
+            // the gap between the hemispheres stays open; the stem is not part of the atlas
+            if (px * hs < 0.05) { pts.push(null); continue; }
+            sdf(px, y, pz); if (lastPart === 2) { pts.push(null); continue; }
+            pts.push([px, y, pz]);
+          }
+          // split into runs at the gaps, keep the runs long enough to read as lines
+          var cur = [];
+          for (var q = 0; q < pts.length; q++) {
+            var p = pts[q], last = cur.length ? cur[cur.length - 1] : null;
+            if (!p || (last && Math.hypot(p[0] - last[0], p[2] - last[2]) > 0.09)) { if (cur.length > 3) runs.push({ pts: cur, lv: li / (LV - 1), hs: hs }); cur = []; if (!p) continue; }
+            cur.push(p);
+          }
+          if (cur.length > 3) runs.push({ pts: cur, lv: li / (LV - 1), hs: hs });
+        }
+      }
+      runs.forEach(function (rn) { var L = 0; for (var i = 1; i < rn.pts.length; i++) L += Math.hypot(rn.pts[i][0] - rn.pts[i - 1][0], rn.pts[i][2] - rn.pts[i - 1][2]); rn.L = L; len += L; });
+      var step = len / Math.max(200, total), out = [], lev = [], side = [];
+      runs.forEach(function (rn) {
+        var acc = step * 0.5, P = rn.pts;
+        for (var i = 1; i < P.length; i++) {
+          var a = P[i - 1], c = P[i], sl = Math.hypot(c[0] - a[0], c[2] - a[2]);
+          while (acc <= sl) { var t = acc / (sl || 1); out.push(a[0] + (c[0] - a[0]) * t, a[1], a[2] + (c[2] - a[2]) * t); lev.push(rn.lv); side.push(rn.hs); acc += step; }
+          acc -= sl;
+        }
+      });
+      // each point's state: the 50 states laid over the surface by geography (west at the back, north on top),
+      // as a shade from 0 to 1 that changes from one state's patch to the next
+      var shade = new Float32Array(lev.length), rows = [];
+      for (var si = 0; si < 50; si++) {
+        var u = (si % 10 + 0.5) / 10, v = (Math.floor(si / 10) + 0.5) / 5;
+        var th = (-150 + u * 300) * Math.PI / 180, yy = -0.42 + v * 1.12;
+        rows.push([-Math.cos(th) * 0.8, yy, Math.sin(th) * 1.0, ((si * 37) % 50) / 49]);
+      }
+      for (var pi = 0; pi < lev.length; pi++) {
+        var px = out[pi * 3], py = out[pi * 3 + 1], pz = out[pi * 3 + 2], bd = 1e9, bs = 0;
+        var pl = Math.sqrt(px * px + (py - 0.1) * (py - 0.1) + pz * pz) || 1;
+        for (var ri = 0; ri < 50; ri++) {
+          var R = rows[ri], rl = Math.sqrt(R[0] * R[0] + (R[1] - 0.1) * (R[1] - 0.1) + R[2] * R[2]) || 1;
+          var dd = 1 - (px * R[0] + (py - 0.1) * (R[1] - 0.1) + pz * R[2]) / (pl * rl);
+          if (dd < bd) { bd = dd; bs = R[3]; }
+        }
+        shade[pi] = bs;
+      }
+      return { pos: new Float32Array(out), lev: new Float32Array(lev), side: new Float32Array(side), shade: shade, lv: LV };
     }
 
     function web(count) {
-      // 48 sites: tight clumps of 12 to 20 points, so a trip out has a destination
-      var rnd = mulberry32(SEED + 99), C = 48, centers = [], i;
+      // 96 sites: tight clumps of 10 to 18 points, so a trip out has a destination
+      var rnd = mulberry32(SEED + 99), C = 96, centers = [], i;
       for (i = 0; i < C; i++) {
         var y = 0.86 * (1 - 2 * (i + 0.5) / C), r = Math.sqrt(1 - y * y), th = i * 2.399963 + (rnd() - 0.5) * 0.4;
         var d = [r * Math.cos(th), y + (rnd() - 0.5) * 0.06, r * Math.sin(th)];
         var l = Math.sqrt(d[0] * d[0] + d[1] * d[1] + d[2] * d[2]); centers.push([d[0] / l, d[1] / l, d[2] / l]);
       }
       var sizes = [], tot = 0;
-      for (i = 0; i < C; i++) { var s = 12 + Math.floor(rnd() * 9); sizes.push(s); tot += s; }
+      for (i = 0; i < C; i++) { var s = 10 + Math.floor(rnd() * 9); sizes.push(s); tot += s; }
       var scale = Math.min(1, count / tot);
-      var pts = [], off = [], clump = [];
+      var pts = [], off = [], clump = [], ctr = [];
       function gauss() { return (rnd() + rnd() + rnd() - 1.5) * 1.15; }
       for (i = 0; i < C; i++) {
         var c = centers[i], m = Math.max(4, Math.round(sizes[i] * scale));
         for (var j = 0; j < m; j++) {
           var p = [c[0] + gauss() * 0.045 / 3.0, c[1] + gauss() * 0.045 / 3.0, c[2] + gauss() * 0.045 / 3.0];
           var L = Math.sqrt(p[0] * p[0] + p[1] * p[1] + p[2] * p[2]);
-          pts.push(p[0] / L, p[1] / L, p[2] / L); off.push((rnd() * 2 - 1) * 0.08); clump.push(i);
+          pts.push(p[0] / L, p[1] / L, p[2] / L); off.push((rnd() * 2 - 1) * 0.08); clump.push(i); ctr.push(c[0], c[1], c[2]);
         }
       }
-      return { centers: centers, pos: new Float32Array(pts), off: new Float32Array(off), clump: new Float32Array(clump) };
+      return { centers: centers, pos: new Float32Array(pts), off: new Float32Array(off), clump: new Float32Array(clump), ctr: new Float32Array(ctr) };
     }
-    return { build: build, web: web, sdf: sdf, grad: grad, project: project, noise: sn };
+    return { build: build, web: web, contours: contours, sdf: sdf, grad: grad, project: project, noise: sn };
   }
 
   var GEO_MAIN = null;
@@ -395,12 +501,12 @@
 
   function buildAsync(opt, sync) {
     return new Promise(function (resolve) {
-      function local() { resolve(geoMain().build(opt)); }
+      function local() { var g = geoMain(), r = g.build(opt); r.cc = g.contours(opt.core, opt.coreLv); resolve(r); }
       if (sync || typeof Worker === 'undefined' || typeof Blob === 'undefined' || !window.URL) { setTimeout(local, 0); return; }
       var w, url, done = false;
       try {
-        var src = 'var G=(' + Geo.toString() + ')();onmessage=function(e){var r=G.build(e.data);' +
-          'postMessage(r,[r.pos.buffer,r.nrm.buffer,r.groove.buffer,r.crest.buffer,r.deep.buffer,r.part.buffer,r.core.buffer]);};';
+        var src = 'var G=(' + Geo.toString() + ')();onmessage=function(e){var r=G.build(e.data);r.cc=G.contours(e.data.core,e.data.coreLv);' +
+          'postMessage(r,[r.pos.buffer,r.nrm.buffer,r.groove.buffer,r.crest.buffer,r.deep.buffer,r.part.buffer,r.cc.pos.buffer,r.cc.lev.buffer,r.cc.side.buffer,r.cc.shade.buffer]);};';
         url = URL.createObjectURL(new Blob([src], { type: 'text/javascript' }));
         w = new Worker(url);
       } catch (e) { setTimeout(local, 0); return; }
@@ -730,7 +836,7 @@
   }
 
   // ---------------------------------------------------------------------------------------------
-  var STYLE_ID = 'hb-style-v2';
+  var STYLE_ID = 'hb-style-v3';
   function injectStyle() {
     if (document.getElementById(STYLE_ID)) return;
     var s = document.createElement('style'); s.id = STYLE_ID;
@@ -738,38 +844,55 @@
       '.hb-root{position:absolute;left:0;top:0;right:0;bottom:0;overflow:hidden;touch-action:pan-y;-webkit-user-select:none;user-select:none;opacity:0;transition:opacity .6s ease;-webkit-tap-highlight-color:transparent}',
       '.hb-root canvas{position:absolute;left:0;top:0;width:100%;height:100%;display:block;touch-action:pan-y}',
       '.hb-labels{position:absolute;left:0;top:0;right:0;bottom:0;pointer-events:none}',
-      '.hb-l{position:absolute;left:0;top:0;white-space:nowrap;font-size:11px;line-height:14px;letter-spacing:.01em;color:var(--hb-ink);will-change:transform,opacity;font-feature-settings:"tnum" 1}',
-      '.hb-l.st{font-size:11px;letter-spacing:.14em;text-transform:uppercase;color:var(--hb-ink)}',
+      // every label is 13px or more, so it reads on a laptop and a phone
+      '.hb-l{position:absolute;left:0;top:0;white-space:nowrap;font-size:13px;line-height:16px;letter-spacing:.005em;color:var(--hb-ink);will-change:transform,opacity;font-feature-settings:"tnum" 1}',
+      '.hb-l.st{font-size:13px;color:var(--hb-ink)}',
       '.hb-l.st.on{color:#fff}',
       '.hb-l.ld{color:var(--hb-ink)}',
       '.hb-l.ld b{font-weight:500;color:#fff}',
       '.hb-l.mute{color:var(--hb-dim)}',
-      '.hb-l.ag{color:var(--hb-accent)}',
-      '.hb-l.ago{color:var(--hb-other)}',
-      '.hb-l.q{font-size:11px;letter-spacing:.06em;color:var(--hb-accent)}',
-      '.hb-l.qo{font-size:11px;letter-spacing:.06em;color:var(--hb-other)}',
-      '.hb-l.fact{color:#fff;padding:2px 6px;border-radius:3px;background:rgba(8,9,12,.72);border:1px solid rgba(245,165,36,.35)}',
-      '.hb-l.refuse{color:var(--hb-refuse);padding:2px 6px;border-radius:3px;background:rgba(8,9,12,.78);border:1px solid rgba(255,107,90,.4)}',
-      '.hb-card{position:absolute;left:0;top:0;max-width:280px;min-width:180px;box-sizing:border-box;padding:10px 12px;border-radius:8px;background:rgba(11,13,17,.94);border:1px solid rgba(201,210,227,.14);box-shadow:0 8px 24px rgba(0,0,0,.4);color:var(--hb-ink);font-size:12px;line-height:1.45;pointer-events:auto;display:none;z-index:2}',
-      '.hb-card .k{font-size:10.5px;letter-spacing:.12em;text-transform:uppercase;color:var(--hb-dim);margin-bottom:4px}',
-      '.hb-card .t{color:#fff;font-weight:500;margin-bottom:4px}',
-      '.hb-card .c{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;margin-bottom:6px}',
+      '.hb-l.ag{color:var(--hb-agents);font-weight:600}',
+      '.hb-l.ago{color:var(--hb-other);font-weight:600}',
+      '.hb-l.q{font-size:13px;color:var(--hb-agents)}',
+      '.hb-l.qo{font-size:13px;color:var(--hb-other)}',
+      '.hb-l.fact{color:#fff;padding:2px 7px;border-radius:4px;background:rgba(8,9,12,.78);border:1px solid rgba(69,240,165,.35)}',
+      '.hb-l.refuse{color:var(--hb-refuse);padding:2px 7px;border-radius:4px;background:rgba(8,9,12,.8);border:1px solid rgba(255,196,68,.45)}',
+      '.hb-card{position:absolute;left:0;top:0;max-width:300px;min-width:0;box-sizing:border-box;padding:9px 13px 10px;border-radius:10px;background:rgba(9,11,17,.95);border:1px solid rgba(201,210,227,.16);box-shadow:0 10px 30px rgba(0,0,0,.45);color:var(--hb-ink);font-size:13.5px;line-height:1.45;pointer-events:none;display:none;z-index:2}',
+      '.hb-card .k{font-size:13px;color:var(--hb-dim);margin-bottom:2px}',
+      '.hb-card .t{color:#fff;font-weight:650;font-size:14.5px;margin-bottom:2px;white-space:nowrap}',
+      '.hb-card .t .sq{display:inline-block;width:9px;height:9px;border-radius:2px;margin-right:8px;vertical-align:0;background:var(--sq,#9AA1A8)}',
+      '.hb-card .c{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;margin:2px 0 6px}',
       '.hb-card a{color:var(--hb-accent);text-decoration:none}',
-      '.hb-card .n{margin-top:6px;font-size:10.5px;color:var(--hb-dim)}',
-      '.hb-card .m{color:var(--hb-dim)}',
+      '.hb-card .n{margin-top:6px;font-size:13px;color:var(--hb-dim)}',
+      '.hb-card .m{color:var(--hb-dim);font-size:13px}',
       '.hb-root .hb-labels .hb-l{text-shadow:0 0 2px #0A0C0F,0 0 2px #0A0C0F,0 0 5px #0A0C0F}',
-      '.hb-root .hb-labels .hb-l.sl{font:600 12px/16px var(--sans,"Archivo Local",Archivo,system-ui,sans-serif);font-stretch:normal;letter-spacing:0;text-transform:none;color:var(--text-2,#ACB2B9);padding:2px 7px 2px 6px;border-radius:4px;background:rgba(7,8,10,.72);text-shadow:none}',
-      '.hb-root .hb-labels .hb-l.sl::before{content:"";display:inline-block;width:6px;height:6px;border-radius:1px;background:var(--sq,#9AA1A8);margin-right:6px;vertical-align:1px}',
+      '.hb-root .hb-labels .hb-l.sl{font:600 13px/17px var(--sans,"Archivo Local",Archivo,system-ui,sans-serif);font-stretch:normal;letter-spacing:0;text-transform:none;color:var(--text-2,#ACB2B9);padding:2px 8px 2px 7px;border-radius:5px;background:rgba(7,8,10,.74);text-shadow:none}',
+      '.hb-root .hb-labels .hb-l.sl::before{content:"";display:inline-block;width:7px;height:7px;border-radius:2px;background:var(--sq,#9AA1A8);margin-right:7px;vertical-align:1px}',
       '.hb-root .hb-labels .hb-l.sl.on{color:var(--text-1,#EEF0F3)}',
       '.hb-root .hb-labels .hb-l.sl.warn{color:var(--hb-refuse)}',
-      '.hb-root .hb-labels .hb-l.refuse{font:600 12px/16px var(--sans,"Archivo Local",Archivo,system-ui,sans-serif);font-stretch:normal;letter-spacing:0;color:var(--hb-refuse);padding:3px 8px;border-radius:4px;background:rgba(10,12,15,.9);border:1px solid var(--hb-refuse);text-shadow:none}',
-      '.hb-root .hb-labels .hb-l.refuse-s{font-size:10.5px;color:var(--hb-refuse);opacity:.85}',
-      '.hb-root .hb-labels .hb-l.fact{padding:2px 6px;border-radius:4px;background:rgba(10,12,15,.85);text-shadow:none}',
-      '.hb-root .hb-labels .hb-l.cnt{font-size:10.5px;color:var(--text-3,#818890)}',
-      '.hb-root .hb-labels .hb-l.site{font-size:10.5px;color:var(--hb-ink)}',
-      '.hb-root .hb-labels .hb-l.cap{font-size:10.5px;color:var(--text-3,#818890)}',
+      '.hb-root .hb-labels .hb-l.refuse{font:650 13px/17px var(--sans,"Archivo Local",Archivo,system-ui,sans-serif);font-stretch:normal;letter-spacing:0;color:var(--hb-refuse);padding:3px 9px;border-radius:999px;background:rgba(10,12,15,.92);border:1px solid var(--hb-refuse);text-shadow:none}',
+      '.hb-root .hb-labels .hb-l.refuse-s{font-size:13px;color:var(--hb-refuse)}',
+      '.hb-root .hb-labels .hb-l.fact{padding:2px 7px;border-radius:5px;background:rgba(10,12,15,.86);text-shadow:none}',
+      '.hb-root .hb-labels .hb-l.cnt{font-size:13px;color:var(--text-3,#9AA3B8)}',
+      '.hb-root .hb-labels .hb-l.site{font-size:13px;color:var(--hb-ink)}',
+      '.hb-root .hb-labels .hb-l.cap{font-size:13px;color:var(--text-3,#9AA3B8)}',
       '.hb-root .hb-labels .hb-l.ld.lead{color:var(--text-1,#EEF0F3)}',
-      '.hb-root .hb-labels .hb-l.ld.off{color:var(--text-3,#818890);padding:1px 7px;border-radius:999px;border:1px dashed rgba(201,210,227,.28);background:rgba(10,12,15,.7);text-shadow:none}'
+      '.hb-root .hb-labels .hb-l.ld.off{color:var(--text-3,#9AA3B8);padding:1px 8px;border-radius:999px;border:1px dashed rgba(201,210,227,.28);background:rgba(10,12,15,.7);text-shadow:none}',
+      // what just happened, beside the state it happened in: mint from the brain, amber set aside, coral the web
+      '.hb-root .hb-labels .hb-l.ev{font:650 13px/17px var(--sans,"Archivo Local",Archivo,system-ui,sans-serif);letter-spacing:0;padding:3px 10px 3px 9px;border-radius:999px;background:rgba(7,9,14,.9);text-shadow:none;color:var(--hb-accent);box-shadow:inset 0 0 0 1px rgba(69,240,165,.5)}',
+      '.hb-root .hb-labels .hb-l.ev::before{content:"";display:inline-block;width:7px;height:7px;border-radius:999px;margin-right:7px;vertical-align:1px;background:currentColor}',
+      '.hb-root .hb-labels .hb-l.ev.warn{color:var(--hb-refuse);box-shadow:inset 0 0 0 1px rgba(255,196,68,.6)}',
+      '.hb-root .hb-labels .hb-l.ev.web{color:var(--hb-trip);box-shadow:inset 0 0 0 1px rgba(255,123,92,.55)}',
+      // the parts of the place: a title, a short second line, and an optional dashed tag
+      '.hb-root .hb-labels .hb-l.part{font:650 14px/18px var(--sans,"Archivo Local",Archivo,system-ui,sans-serif);font-stretch:normal;letter-spacing:-.005em;text-transform:none;color:var(--text-1,#EEF0F3);white-space:normal;width:max-content;max-width:250px;text-shadow:0 0 3px #090B0E,0 0 7px #090B0E,0 0 12px #090B0E}',
+      '.hb-root .hb-labels .hb-l.part.r{text-align:right}',
+      '.hb-root .hb-labels .hb-l.part i{display:inline-block;width:8px;height:8px;border-radius:2px;margin-right:8px;vertical-align:1px;background:var(--c,#C9D2E3)}',
+      '.hb-root .hb-labels .hb-l.part i.o{background:transparent;box-shadow:inset 0 0 0 1.5px var(--c,#C9D2E3)}',
+      '.hb-root .hb-labels .hb-l.part em{font:500 13px/16px var(--sans,"Archivo Local",system-ui,sans-serif);font-style:normal;letter-spacing:0;margin-left:8px;padding:0 7px 1px;border-radius:999px;border:1px dashed rgba(201,210,227,.38);color:var(--text-2,#C9CFDE);vertical-align:0;white-space:nowrap;text-shadow:none;background:rgba(9,11,14,.6)}',
+      '.hb-root .hb-labels .hb-l.part span{display:block;margin-top:2px;font:400 13px/17px var(--sans,"Archivo Local",system-ui,sans-serif);letter-spacing:0;color:var(--text-2,#C9CFDE)}',
+      '.hb-root .hb-labels .hb-l.part.hl{color:#fff}',
+      '.hb-root .hb-labels .hb-l.part.hl span{color:var(--text-1,#EEF0F3)}',
+      '.hb-root .hb-labels .hb-l.wall{font:700 13px/17px var(--sans,"Archivo Local",system-ui,sans-serif);letter-spacing:.04em;text-transform:uppercase;color:#0B0D10;background:var(--hb-refuse);padding:2px 8px;border-radius:4px;text-shadow:none}'
     ].join('\n');
     (document.head || document.documentElement).appendChild(s);
   }
@@ -785,13 +908,20 @@
     if (m) return [+m[1] / 255, +m[2] / 255, +m[3] / 255];
     return null;
   }
+  function tok(rgb, raw) {
+    var r = Math.round(rgb[0] * 255), g = Math.round(rgb[1] * 255), b = Math.round(rgb[2] * 255), pre = 'rgba(' + r + ',' + g + ',' + b + ',';
+    return { css: raw || 'rgb(' + r + ',' + g + ',' + b + ')', rgb: rgb, s: function (a) { return pre + (a <= 0 ? '0' : a >= 1 ? '1' : a.toFixed(3)) + ')'; } };
+  }
   function readTokens(el) {
     var cs = window.getComputedStyle(el), o = {};
     Object.keys(TOKENS).forEach(function (k) {
-      var raw = cs.getPropertyValue(TOKENS[k][0]).trim(), rgb = parseColor(raw);
-      if (!rgb) { raw = TOKENS[k][1]; rgb = parseColor(raw); }
-      o[k] = { css: raw, rgb: rgb, s: function (a) { return 'rgba(' + Math.round(rgb[0] * 255) + ',' + Math.round(rgb[1] * 255) + ',' + Math.round(rgb[2] * 255) + ',' + clamp(a, 0, 1).toFixed(3) + ')'; } };
+      var names = TOKENS[k][0], raw = '', rgb = null;
+      for (var i = 0; i < names.length && !rgb; i++) { raw = cs.getPropertyValue(names[i]).trim(); rgb = parseColor(raw); }
+      if (!rgb && TOKENS[k][1]) { raw = TOKENS[k][1]; rgb = parseColor(raw); }
+      if (rgb) o[k] = tok(rgb, raw);
     });
+    // the core's top slices: a cool, lighter step of its color unless the page gives one
+    if (!o.core2) { var c = o.core.rgb; o.core2 = tok([lerp(c[0], 0.84, 0.5), lerp(c[1], 0.93, 0.5), lerp(c[2], 1, 0.5)]); }
     return o;
   }
 
@@ -799,8 +929,8 @@
   // GL shaders
   var VS_CORTEX = [
     'attribute float aG; attribute float aC; attribute float aP; attribute float aR; attribute float aB; attribute float aK; attribute float aD;',
-    'uniform float uSharp[64]; uniform vec3 uTint[16];',
-    'uniform float uPR; uniform float uBase; uniform float uRef; uniform float uOpen; uniform float uFocus; uniform float uHover; uniform float uBMix; uniform float uAlpha; uniform float uGain;',
+    'uniform float uSharp[64]; uniform vec3 uTint[16]; uniform vec4 uLight; uniform vec2 uVP; uniform float uHoverK;',
+    'uniform float uPR; uniform float uBase; uniform float uRef; uniform float uOpen; uniform float uFocus; uniform float uFocusN; uniform float uHover; uniform float uBMix; uniform float uAlpha; uniform float uGain;',
     'uniform vec3 uInk; uniform vec3 uRefuse; uniform vec2 uWarn; uniform vec2 uGhost; uniform float uCut;',
     'uniform vec4 uWall; uniform vec2 uWallR; uniform vec4 uScan; uniform float uScanR; uniform vec4 uTrace; uniform vec2 uTraceRA;',
     'varying vec4 vC;',
@@ -841,62 +971,105 @@
     '  float f = dot(nv, normalize(-mv.xyz));',
     '  a *= mix(0.35, 1.0, smoothstep(-0.2, 0.3, f));',
     '  a *= 1.0 + 0.5 * pow(1.0 - abs(f), 3.0);',
-    // each state is a region with a quiet tint, alternately a little brighter and dimmer so they part even in gray
+    // each state is a region in its own hue: grooves carry the color, crests catch a little light;
+    // neighbors are also alternately a touch brighter and dimmer so they part even in gray
     '  vec3 tint = uTint[ti];',
-    '  vec3 col = mix(uInk, tint, 0.88 * isC);',
-    '  a *= mix(1.0, mix(0.82, 1.18, mod(float(ri), 2.0)), isC);',
+    '  vec3 col = mix(uInk, tint, isC);',
+    '  col = clamp(mix(vec3(dot(col, vec3(0.299, 0.587, 0.114))), col, mix(1.0, 1.3, isC)), 0.0, 1.0);',
+    '  col = mix(col * 0.86, min(col * 1.08 + 0.06, vec3(1.0)), aC * isC);',
+    '  a *= mix(1.0, mix(0.9, 1.1, mod(float(ri), 2.0)), isC);',
     '  if (uGhost.y > 0.001 && abs(aR - uGhost.x) < 0.5) a *= mix(1.0, 0.55, uGhost.y);',
-    '  if (uFocus > -0.5) { if (abs(aR - uFocus) < 0.5) { col = min(tint * 1.12, vec3(1.0)); a *= 1.25; } else { a *= 0.55; } }',
-    '  if (uHover > -0.5 && abs(aR - uHover) < 0.5) { col = mix(col, vec3(1.0), 0.15); a *= 1.15; }',
-    '  if (uWarn.y > 0.001 && abs(aR - uWarn.x) < 0.5) { col = mix(col, uRefuse, 0.5 * uWarn.y); a *= 1.0 + 0.35 * uWarn.y; }',
+    '  if (uFocus > -0.5) { if (abs(aR - uFocus) < 0.5) { col = mix(min(tint * 1.12, vec3(1.0)), vec3(0.93), uFocusN); a *= 1.25; } else { a *= 0.55; } }',
+    '  float hv = (uHover > -0.5 && abs(aR - uHover) < 0.5) ? 1.0 : 0.0;',
+    '  if (hv > 0.5) { col = mix(col, vec3(1.0), 0.22 + 0.1 * uHoverK); a *= 1.45 + 0.35 * uHoverK; }',
+    '  if (uWarn.y > 0.001 && abs(aR - uWarn.x) < 0.5) { col = mix(col, uRefuse, 0.78 * uWarn.y); a *= 1.0 + 0.7 * uWarn.y; }',
     '  if (uCut > 0.001) {',
     '    vec4 cv = modelViewMatrix * vec4(0.0, 0.0, 0.0, 1.0); vec3 rel = mv.xyz - cv.xyz;',
     '    a *= 1.0 - uCut * smoothstep(0.08, 0.22, rel.x) * smoothstep(-0.05, 0.12, rel.z) * isC;',
     '  }',
     '  col = mix(col, vec3(1.0), lit);',
     '  a = a + extra + lit * 0.7;',
+    '  vec4 cp0 = projectionMatrix * mv; float L = 0.0;',
+    '  if (uLight.w > 0.001) { vec2 lp = (cp0.xy / cp0.w * 0.5 + 0.5) * uVP; float dl = length(lp - uLight.xy) / uLight.z; L = uLight.w * exp(-dl * dl * 2.2) * smoothstep(-0.15, 0.35, f); }',
+    '  col = mix(col, min(col * 1.2 + 0.16, vec3(1.0)), L); a *= 1.0 + 1.6 * L;',
     '  a *= o * uAlpha;',
-    '  gl_PointSize = clamp(uBase * mix(0.9, 1.15, g) * (uRef / vz), 1.0, 4.5) * uPR;',
+    '  gl_PointSize = clamp(uBase * mix(0.9, 1.15, g) * (uRef / vz) * (1.0 + 0.7 * L + 0.22 * hv * uHoverK), 1.0, 5.5) * uPR;',
     '  vC = vec4(col * a, a);',
     '  gl_Position = projectionMatrix * mv;',
     '}'
   ].join('\n');
-  // The core brain: present, plainly switched off. Every other latitude row only, like a powered-down screen.
+  // The core brain: the same anatomy, larger, as a stack of fine contour lines in its own cool color.
+  // Nearer and higher slices are brighter. Hidden where your company brain covers it on screen.
   var VS_CORE = [
-    'attribute float aBand;',
-    'uniform float uPR; uniform float uRef; uniform float uAlpha; uniform float uSize; uniform vec3 uCol; uniform float uRot;',
+    'attribute float aLev; attribute float aSide; attribute float aShade;',
+    'uniform float uPR; uniform float uRef; uniform float uAlpha; uniform float uSize; uniform vec3 uCol; uniform vec3 uCol2; uniform float uMosaic;',
+    'uniform vec4 uBC; uniform vec2 uView; uniform float uMask; uniform float uDepth; uniform vec4 uLight; uniform vec2 uWave;',
     'varying vec4 vC;',
     'void main(){',
-    '  vec3 q = position;',
-    '  if (aBand > 0.5) { float c = cos(uRot), s = sin(uRot); q = vec3(q.x * c + q.z * s, q.y, -q.x * s + q.z * c); }',
-    '  vec4 mv = modelViewMatrix * vec4(q, 1.0); float vz = -mv.z;',
-    '  float t = clamp((vz - (uRef - 0.7)) / 1.4, 0.0, 1.0);',
-    '  float a = uAlpha * mix(1.0, 0.45, t) * (aBand > 0.5 ? 1.9 : 1.0);',
-    '  gl_PointSize = max(1.0, uSize * uPR * (aBand > 0.5 ? 1.15 : 1.0));',
-    '  vC = vec4(uCol * a, a); gl_Position = projectionMatrix * mv;',
+    '  vec4 mv = modelViewMatrix * vec4(position, 1.0); float vz = -mv.z;',
+    '  vec4 cp = projectionMatrix * mv;',
+    '  vec4 cv = modelViewMatrix * vec4(0.0, 0.15, 0.0, 1.0);',
+    '  float t = clamp((vz - (-cv.z - uDepth)) / (2.0 * uDepth), 0.0, 1.0);',
+    '  float a = uAlpha * mix(1.0, 0.30, t) * (0.62 + 0.5 * aLev) * mix(1.0, 0.62 + 0.76 * aShade, uMosaic);',
+    '  vec3 col = mix(uCol, uCol2, smoothstep(0.1, 1.0, aLev) * (1.0 - 0.5 * t) + uMosaic * 0.35 * (aShade - 0.5));',
+    '  vec2 px = (cp.xy / cp.w * 0.5 + 0.5) * uView;',
+    '  vec2 dd = (px - uBC.xy) / uBC.zw;',
+    '  a *= mix(1.0, smoothstep(0.86, 1.08, length(dd)), uMask);',
+    '  float wv = uWave.y * exp(-pow((aLev - uWave.x) / 0.07, 2.0)); a *= 1.0 + 1.2 * wv; col = mix(col, vec3(1.0), 0.22 * wv);',
+    '  float L = 0.0; if (uLight.w > 0.001) { float dl = length(px - uLight.xy) / uLight.z; L = uLight.w * exp(-dl * dl * 2.0); }',
+    '  a *= 1.0 + 1.3 * L; col = mix(col, vec3(1.0), 0.2 * L);',
+    '  gl_PointSize = clamp(uSize * (uRef / vz) * (1.0 + 0.5 * L + 0.25 * wv), 1.0, 3.8) * uPR;',
+    '  vC = vec4(col * a, a); gl_Position = cp;',
+    '}'
+  ].join('\n');
+  // Other companies' brains: a light sample of the same cloud, one draw call for all of them,
+  // each placed, scaled and turned by its own uniforms. Ghosted: they are the network around your brain.
+  var VS_OTH = [
+    'attribute float aI; attribute float aG; attribute float aP;',
+    'uniform vec4 uO[8]; uniform float uR[8]; uniform vec3 uTn[8];',
+    'uniform float uPR; uniform float uRef; uniform float uAlpha; uniform float uSize; uniform vec3 uCol; uniform vec4 uBC; uniform vec2 uView;',
+    'varying vec4 vC;',
+    'void main(){',
+    '  int i = int(aI + 0.5);',
+    '  vec4 o = uO[i]; float r = uR[i]; float c = cos(r), s = sin(r);',
+    '  vec3 q = position * o.w;',
+    '  q = vec3(q.x * c + q.z * s, q.y, -q.x * s + q.z * c) + o.xyz;',
+    '  vec4 mv = viewMatrix * vec4(q, 1.0); float vz = -mv.z;',
+    '  vec4 cp = projectionMatrix * mv;',
+    '  float a = uAlpha * mix(0.22, 0.8, aG) * (aP > 0.5 ? 0.55 : 1.0);',
+    '  vec4 cv = viewMatrix * vec4(o.xyz, 1.0);',
+    '  float f = clamp((vz + cv.z) / (o.w * 1.6) * 0.5 + 0.5, 0.0, 1.0); a *= mix(1.0, 0.4, f);',
+    '  vec3 col = mix(uCol, uTn[i], 0.55);',
+    '  vec2 px = (cp.xy / cp.w * 0.5 + 0.5) * uView;',
+    '  vec2 dd = (px - uBC.xy) / uBC.zw;',
+    '  a *= smoothstep(0.9, 1.1, length(dd));',
+    '  gl_PointSize = clamp(uSize * (uRef / vz), 1.0, 2.6) * uPR;',
+    '  vC = vec4(col * a, a); gl_Position = cp;',
     '}'
   ].join('\n');
   var VS_WEB = [
-    'attribute float aOff; attribute float aL;',
+    'attribute float aOff; attribute float aL; attribute vec3 aCtr;',
     'uniform float uPR; uniform float uRef; uniform float uAlpha; uniform float uSize; uniform float uShell; uniform vec3 uCol; uniform vec4 uLit; uniform vec4 uBC; uniform vec2 uView;',
+    'uniform vec3 uWC; uniform float uFace; uniform vec3 uLitCol; uniform float uBack; uniform vec4 uBC2; uniform float uSpread;',
     'varying vec4 vC;',
     'void main(){',
-    '  vec3 p = position * (uShell + aOff);',
+    '  vec3 p = normalize(mix(aCtr, position, uSpread)) * (uShell + aOff);',
     '  vec4 mv = modelViewMatrix * vec4(p, 1.0); float vz = -mv.z;',
     '  vec3 wp = (modelMatrix * vec4(position, 0.0)).xyz;',
-    '  float facing = dot(normalize(wp), normalize(cameraPosition));',
-    '  float a = uAlpha * (1.0 - smoothstep(0.10, 0.38, abs(facing)));',
+    '  float facing = dot(normalize(wp), normalize(cameraPosition - uWC));',
+    '  float a = uAlpha * max(1.0 - smoothstep(uFace * 0.3, uFace, abs(facing)), uBack * 0.55 * smoothstep(-0.15, -0.55, facing));',
     '  float t = clamp((vz - (uRef - uShell)) / (2.0 * uShell), 0.0, 1.0); a *= mix(1.0, 0.35, t);',
     '  float lit = 0.0;',
     '  if (abs(aL - uLit.x) < 0.5) lit = max(lit, uLit.y);',
     '  if (abs(aL - uLit.z) < 0.5) lit = max(lit, uLit.w);',
     '  a = max(a, lit * 0.8);',
-    '  vec3 col = mix(uCol, vec3(0.86, 0.89, 0.95), lit * 0.8);',
+    '  vec3 col = mix(uCol, uLitCol, lit * 0.85);',
     '  gl_PointSize = max(1.0, (uSize + lit * 0.8) * uPR);',
     '  vec4 cp = projectionMatrix * mv;',
     '  vec2 px = (cp.xy / cp.w * 0.5 + 0.5) * uView;',
     '  vec2 dd = (px - uBC.xy) / vec2(uBC.z, uBC.w);',
     '  a *= smoothstep(1.0, 1.3, length(dd));',
+    '  vec2 d2 = (px - uBC2.xy) / uBC2.zw; a *= smoothstep(0.9, 1.15, length(d2));',
     '  a = max(a, lit * 0.8);',
     '  vC = vec4(col * a, a); gl_Position = cp;',
     '}'
@@ -941,19 +1114,23 @@
     var labelsEl = document.createElement('div'); labelsEl.className = 'hb-labels';
     var card = document.createElement('div'); card.className = 'hb-card';
     root.appendChild(glCanvas); root.appendChild(ov); root.appendChild(labelsEl); root.appendChild(card);
+    function place(el, extra) { var st = el.style; st.position = 'absolute'; st.left = '0'; st.top = '0'; if (extra) Object.keys(extra).forEach(function (k) { st[k] = extra[k]; }); }
+    place(root, { right: '0', bottom: '0', overflow: 'hidden' });
+    place(glCanvas, { width: '100%', height: '100%', display: 'block' }); place(ov, { width: '100%', height: '100%', display: 'block' });
+    place(labelsEl, { right: '0', bottom: '0', pointerEvents: 'none' }); place(card, { display: 'none' });
     container.appendChild(root);
     var octx = ov.getContext('2d');
 
     var col = readTokens(container);
     function applyCssVars() {
-      ['ink', 'accent', 'refuse', 'other', 'web', 'dim'].forEach(function (k) { root.style.setProperty('--hb-' + k, col[k].css); });
+      ['ink', 'accent', 'company', 'agents', 'refuse', 'other', 'web', 'dim', 'core', 'trip', 'ghost'].forEach(function (k) { root.style.setProperty('--hb-' + k, col[k].css); });
     }
     applyCssVars();
 
-    var W = 1, H = 1, DPR = 1;
+    var W = 1, H = 1, DPR = 1, zoomK = 1;
     var kind = hasThree ? 'webgl' : 'canvas2d';
     var destroyed = false, userPaused = false, hidden = false, offscreen = false;
-    var listeners = { pick: [], hover: [] };
+    var listeners = { pick: [], hover: [], point: [] };
     var states = (options.states || []).slice();
     var facts = [], factById = {}, visible = {};
     var cloud = null, knn = null, reg = null, web = null;
@@ -962,11 +1139,35 @@
 
     // camera and model state
     var modeName = MODES[options.mode] ? options.mode : 'hero';
-    var cam = { yaw: MODES[modeName].yaw * DEG, pitch: MODES[modeName].pitch * DEG, dist: 5, ty: TARGET_Y, ring: MODES[modeName].ring, shell: 2, base: MODES[modeName].base };
-    var camFrom = null, camTo = null, camT0 = 0, camDur = 900;
-    var spin = 0, spinVel = 0, spinTween = null, pitchOff = 0, lastInteract = -1e9, idleAmt = 0;
-    var heroAmt = modeName === 'hero' ? 1 : 0;
+    // the agent without Habitat is drawn only in the race (the run); elsewhere only your agent on Habitat
+    function showWithout() { return modeName === 'race'; }
+    var cam = { yaw: MODES[modeName].yaw * DEG, pitch: MODES[modeName].pitch * DEG, dist: 5, tx: 0, ty: TARGET_Y, tz: 0, eco: MODES[modeName].eco || 0, ring: MODES[modeName].ring, shell: 2, base: MODES[modeName].base, you: MODES[modeName].you || 0, wring: MODES[modeName].wring != null ? MODES[modeName].wring : (MODES[modeName].eco ? 1 : 0) };
+    var camFrom = null, camTo = null, camT0 = 0, camDur = 900, camEnd = -1e9, modeT0 = -1e9;
+    // the ecosystem: where the core brain and the other companies sit, with your company brain at the origin
+    var eco = null, ecoYaw = 0, ecoVel = 0;
+    // highlight(part): each part's weight (1 normal, lower when another part is picked) and boost (1 when picked)
+    var hlPart = null, hlW = { agents: 1, company: 1, core: 1, web: 1 }, hlB = { agents: 0, company: 0, core: 0, web: 0 }, hlT0 = -1e9;
+    var hlFrom = { w: { agents: 1, company: 1, core: 1, web: 1 }, b: { agents: 0, company: 0, core: 0, web: 0 } };
+    // how much each other part keeps when one is highlighted (row: the highlighted part)
+    var HL_DIM = {
+      agents: { company: 0.42, core: 0.22, web: 0.4 },
+      company: { agents: 0.5, core: 0.2, web: 0.2 },
+      core: { agents: 0.3, company: 0.38, web: 0.15 },
+      web: { agents: 0.6, company: 0.3, core: 0.2 }
+    };
+    var spin = 0, spinVel = 0, spinTween = null, pitchOff = 0, lastInteract = -1e9, idleAmt = 0, openAmt = 0;
+    // 1.3.1: the moments a viewer must be able to read while a run plays: a rule set aside for the wrong state,
+    // and the first answer from the brain (one fact, then several). Each is fully on screen for at least 1.6 s
+    // (READ_MS also covers the label's own fade in);
+    // a set-aside that arrives while another is being read waits its turn, and no event turns the brain away
+    // until the moment on screen has had its time (the turn it asked for comes after).
+    var READ_MS = 1900, READ_RISE = 250, readUntil = 0, heldSpin = null, firstSeen = {};
+    var heroAmt = modeName === 'hero' ? 1 : 0, prevMode = null;
     var focusRegion = -1, focusFactId = null, focusAgentId = null, hoverItem = null, cardItem = null;
+    // pointed: a state picked from outside (the keyboard, a list, an open panel); it lights like a hovered one
+    var pointed = null;
+    // areas of the box the page keeps for itself (a legend, a hint): no label is placed there
+    var clearRects = [];
     var sharpCur = new Float32Array(64), sharpTarget = new Float32Array(64);
     var borderMix = 1, borderT0 = -1e9;
     var anims = [];
@@ -980,11 +1181,16 @@
     var siteOf = {}, siteDomains = [], trips = null;
     var regionGlow = {}; // region -> time of its last landed fact (a slow glow on its outline)
     var lastAsked = -1, animPitch = 0;
-    var ambientRun = null, hintShown = false, hintUntil = 0;
+    var ambientRun = null;
     var basis = { pos: [0, 0, 5], r: [1, 0, 0], u: [0, 1, 0], f: [0, 0, -1], k: 1 };
     var frameFx = null;
     var lastFrame = 0, raf = 0, frameTimes = [], tierStep = 0;
     var pointer = { x: -1, y: -1, inside: false, moved: false, type: 'mouse' };
+    // 1.4.0, the opening only: the camera leans toward the viewer's pointer (ex, ey), a soft light follows it across
+    // the points (lx, ly, la), your company brain breathes and a quiet pulse rises through the core brain (fx).
+    // x, y: the pointer in px from the box's top left (it may be outside the box: the page passes it from the
+    // whole opening through attend()). Never with reduced motion, never on touch.
+    var att = { on: false, ext: false, x: 0, y: 0, ex: 0, ey: 0, lx: 0, ly: 0, la: 0, fx: 0, seen: false };
     var drag = null;
     var pickCache = [];
     var gl = null;  // three.js handles
@@ -992,33 +1198,90 @@
 
     // ---------------- camera
     var ext = { hy: 0.9, cy: -0.07, hl: 0.95 };   // the brain's half height, vertical center and half length (set at boot)
+    var CAM_KEYS = ['yaw', 'pitch', 'dist', 'tx', 'ty', 'tz', 'eco', 'ring', 'base', 'gain', 'you', 'wring'];
+    function ecoCenter() { return eco ? [eco.E[0], eco.E[1] + 1.25, eco.E[2]] : [0, 0, 0]; }
+    // the distance at which a set of world points fits the box (fill shares of height and width)
+    function fitDist(tgt, yaw, pitch, pts, fill, fillW) {
+      var cp = Math.cos(pitch), k = (H / 2) / Math.tan(15 * DEG), d = 12;
+      for (var it = 0; it < 6; it++) {
+        var pos = [tgt[0] + Math.sin(yaw) * cp * d, tgt[1] + Math.sin(pitch) * d, tgt[2] + Math.cos(yaw) * cp * d];
+        var f = vnorm(vsub(tgt, pos)), r = vnorm(vcross(f, [0, 1, 0])), u = vcross(r, f), need = 0;
+        for (var i = 0; i < pts.length; i++) {
+          var v = vsub(pts[i], pos), cz = Math.max(0.1, vdot(v, f));
+          need = Math.max(need, Math.abs(vdot(v, r)) / cz * k / (fillW * W / 2), Math.abs(vdot(v, u)) / cz * k / (fill * H / 2));
+        }
+        d *= Math.pow(need, 0.9);
+      }
+      return d;
+    }
+    function ecoBounds() {
+      var pts = [], E = eco.E, cs = eco.cs;
+      for (var a = 0; a < 8; a++) {
+        var c = Math.cos(a / 8 * Math.PI * 2), s = Math.sin(a / 8 * Math.PI * 2);
+        pts.push([E[0] + c * 0.85 * cs, E[1] - 0.52 * cs, E[2] + s * 0.95 * cs], [E[0] + c * 0.85 * cs, E[1] + 0.8 * cs, E[2] + s * 0.95 * cs]);
+      }
+      eco.comps.forEach(function (o, i) {
+        var R = i === 0 ? 1.45 : o.s * 1.05;   // yours: room for its agents around it
+        [[R, 0, 0], [-R, 0, 0], [0, R * 0.85, 0], [0, -R, 0], [0, 0, R], [0, 0, -R]].forEach(function (d) { pts.push(vadd(o.p, d)); });
+      });
+      return pts;
+    }
     function modeTarget(m) {
       var M = MODES[m], k = (H / 2) / Math.tan(15 * DEG);
-      var s = Math.min(M.fill * H / (2 * ext.hy), M.fillW * W / (2 * ext.hl));
-      return { yaw: M.yaw * DEG, pitch: M.pitch * DEG, dist: k / s, ty: ext.cy, ring: M.ring, base: M.base, gain: M.gain };
+      if (M.eco && eco && !M.you) {
+        var tg = ecoCenter(), yaw = M.yaw * DEG, pitch = M.pitch * DEG;
+        var dEco = fitDist(tg, yaw, pitch, ecoBounds(), M.fill, M.fillW * (W < 560 ? 1.2 : 1));
+        return { yaw: yaw, pitch: pitch, dist: dEco, tx: tg[0], ty: tg[1], tz: tg[2], eco: 1, ring: M.ring, base: M.base, gain: M.gain, you: M.you || 0, wring: M.wring != null ? M.wring : 1 };
+      }
+      // on a narrow box (a phone) the opening's brain may take more of the width
+      var fw = M.fillW * (M.you && W < 560 ? 1.35 : 1);
+      var s = Math.min(M.fill * H / (2 * ext.hy), fw * W / (2 * ext.hl)) * zoomK, dist = k / s;
+      // the target drops a little so the brain sits above the box's center, with the core brain in view below it
+      var lift = (M.lift || 0) * H * dist / k;
+      return { yaw: M.yaw * DEG, pitch: M.pitch * DEG, dist: dist, tx: 0, ty: ext.cy - lift, tz: 0, eco: M.eco ? 1 : 0, ring: M.ring, base: M.base, gain: M.gain, you: M.you || 0, wring: M.wring != null ? M.wring : (M.eco ? 1 : 0) };
     }
     function setCamTarget(m, instant) {
       var t = modeTarget(m);
-      if (instant || reduced) { camFrom = null; camTo = null; cam.yaw = t.yaw; cam.pitch = t.pitch; cam.dist = t.dist; cam.ty = t.ty; cam.ring = t.ring; cam.base = t.base; cam.gain = t.gain; return; }
-      camFrom = { yaw: cam.yaw, pitch: cam.pitch, dist: cam.dist, ty: cam.ty, ring: cam.ring, base: cam.base, gain: cam.gain == null ? t.gain : cam.gain };
+      if (instant || reduced) { camFrom = null; camTo = null; CAM_KEYS.forEach(function (k) { cam[k] = t[k]; }); return; }
+      camFrom = {}; CAM_KEYS.forEach(function (k) { camFrom[k] = cam[k] == null ? t[k] : cam[k]; });
+      // the move between the whole place and your company brain is longer than a move around the brain
+      camDur = Math.abs(camFrom.eco - t.eco) > 0.5 ? 1600 : 900;
       camTo = t; camT0 = nowFn();
+    }
+    // 1 when the camera is still, 0 while it moves between views (labels fade out fast and back in after)
+    function settled(now) {
+      if (reduced) return camTo ? 0 : 1;
+      return camTo ? 1 - clamp((now - camT0) / 180, 0, 1) : clamp((now - camEnd) / 380, 0, 1);
     }
     function updateCamera(now) {
       if (camTo) {
         var e = easeInOut((now - camT0) / camDur);
-        ['yaw', 'pitch', 'dist', 'ty', 'ring', 'base', 'gain'].forEach(function (k) { cam[k] = lerp(camFrom[k], camTo[k], e); });
-        if (e >= 1) { camFrom = null; camTo = null; }
+        CAM_KEYS.forEach(function (k) {
+          // distance eases in log space, so the fly-in feels even; the place's weight lags a little on the way in
+          if (k === 'dist') cam.dist = Math.exp(lerp(Math.log(camFrom.dist), Math.log(camTo.dist), e));
+          else if (k === 'eco') cam.eco = lerp(camFrom.eco, camTo.eco, camTo.eco > camFrom.eco ? easeInOut(clamp(e * 1.25, 0, 1)) : easeInOut(clamp(e * 1.25 - 0.25, 0, 1)));
+          else cam[k] = lerp(camFrom[k], camTo[k], e);
+        });
+        if (e >= 1) { camFrom = null; camTo = null; camEnd = camT0 + camDur; }
       }
-      var pitch = clamp(cam.pitch + pitchOff + animPitch, -35 * DEG, 40 * DEG);
+      var pitch = clamp(cam.pitch + pitchOff + animPitch + att.ey * 3.5 * DEG, -35 * DEG, 40 * DEG);
       var cp = Math.cos(pitch);
-      var tgt = [0, cam.ty, 0];
-      var pos = [tgt[0] + Math.sin(cam.yaw) * cp * cam.dist, tgt[1] + Math.sin(pitch) * cam.dist, tgt[2] + Math.cos(cam.yaw) * cp * cam.dist];
+      // in the ecosystem the camera sways a little and the viewer's drag turns it around the place
+      var sway = reduced ? 0 : Math.sin(now / 9000) * 0.085;
+      var yaw = cam.yaw + cam.eco * (ecoYaw + sway) + att.ex * 6 * DEG;
+      var tgt = [cam.tx, cam.ty, cam.tz];
+      var pos = [tgt[0] + Math.sin(yaw) * cp * cam.dist, tgt[1] + Math.sin(pitch) * cam.dist, tgt[2] + Math.cos(yaw) * cp * cam.dist];
       var f = vnorm(vsub(tgt, pos)), r = vnorm(vcross(f, [0, 1, 0])), u = vcross(r, f);
       basis.pos = pos; basis.tgt = tgt; basis.f = f; basis.r = r; basis.u = u;
       basis.k = (H / 2) / Math.tan(15 * DEG);
-      // the open web's shell sits just outside the brain: its outline lands on a ring ring x the brain's half length
-      var rr = (cam.ring || 1.2) * ext.hl * basis.k / cam.dist;
-      basis.rr = rr; cam.shell = rr * cam.dist / Math.sqrt(basis.k * basis.k + rr * rr);
+      basis.bd = Math.max(0.5, vdot(vsub([0, ext.cy, 0], pos), f));   // depth of your company brain's center
+      // the open web's shell sits just outside the brain: its outline lands on a ring x the brain's half length.
+      // In the ecosystem it is the far field around the whole place.
+      var rr = (cam.ring || 1.2) * ext.hl * basis.k / basis.bd;
+      basis.rr = rr;
+      var shellC = rr * basis.bd / Math.sqrt(basis.k * basis.k + rr * rr);
+      cam.shell = lerp(shellC, ECO.webR, cam.wring);
+      basis.wc = vscale(ecoCenter(), cam.wring);
     }
     var PR = { x: 0, y: 0, z: 0, s: 0 };
     function proj(p, out) {
@@ -1036,10 +1299,14 @@
       var wp = toWorld(localP), wn = toWorld(localN);
       return vdot(wn, vnorm(vsub(basis.pos, wp)));
     }
-    function depthFade(z) { var t = clamp((z - (cam.dist - 1.2)) / 2.4, 0, 1); return lerp(1, 0.18, Math.pow(t, 1.2)); }
+    function depthFade(z) { var t = clamp((z - (basis.bd - 1.2)) / 2.4, 0, 1); return lerp(1, 0.18, Math.pow(t, 1.2)); }
     function webSpin() { return spin * 0.35 + 0.6; }
+    // how much a point of the web's shell faces the camera (1 in front of the center, -1 behind it)
+    function webFacing(w) { return vdot(vnorm(vsub(w, basis.wc)), vnorm(vsub(basis.pos, basis.wc))); }
+    function webShows(w) { var f = webFacing(w); return Math.abs(f) < 0.32 || (cam.wring > 0.5 && f < -0.3); }
     function webWorld(ci) {
-      var c = web.centers[ci]; return rotY([c[0] * cam.shell, c[1] * cam.shell, c[2] * cam.shell], webSpin());
+      var c = web.centers[ci], w = rotY([c[0] * cam.shell, c[1] * cam.shell, c[2] * cam.shell], webSpin());
+      return basis.wc ? vadd(w, basis.wc) : w;
     }
     // the agent without Habitat stands apart at a fixed place in the box, lower right, tied to nothing
     function withoutScreen() {
@@ -1074,6 +1341,33 @@
       var p = ptOf(i), n = nOf(i);
       return { i: i, p: vadd(p, vscale(n, 0.01)), n: n, agent: vadd(p, vscale(n, out == null ? 0.32 : out)) };
     }
+    // ---------------- the ecosystem's layout
+    function setupEco() {
+      function off(r) { var a = r[0] * DEG; return [Math.sin(a) * r[1], r[2], Math.cos(a) * r[1]]; }
+      var mine = off(ECO.rows[0]), E = vscale(mine, -1);
+      var comps = ECO.rows.map(function (r, i) {
+        return { p: i === 0 ? [0, 0, 0] : vadd(E, off(r)), s: r[3], spin0: i * 1.9, rate: (i % 2 ? -1 : 1) * (0.045 + 0.01 * i) };
+      });
+      // where each company's link meets the core: on the core's upper flank, facing the company
+      var G = geoMain();
+      var cr = ECO.coreRot * DEG;
+      comps.forEach(function (o) {
+        var d = rotY(vsub(o.p, E), -cr), h = vnorm([d[0], 0, d[2]]);
+        var q = [h[0] * 0.7, 0.5, h[2] * 0.8]; G.project(q, 5);
+        var n = G.grad(q[0], q[1], q[2]);
+        o.coreAt = vadd(E, rotY(vscale(q, ECO.coreScale), cr)); o.coreN = rotY([n[0], n[1], n[2]], cr);
+      });
+      eco = { E: E, cs: ECO.coreScale, comps: comps };
+    }
+    function compRot(i, now) { return i === 0 ? spin : (ECO.face[i] + (reduced ? 0 : 10 * Math.sin(now / 9000 + i * 1.7))) * DEG; }
+    function compWorld(i, local, now) {
+      var o = eco.comps[i];
+      if (i === 0) return toWorld(local);
+      return vadd(o.p, rotY(vscale(local, o.s), compRot(i, now)));
+    }
+    function coreWorld(local) { return vadd(eco.E, rotY(vscale(local, eco.cs), ECO.coreRot * DEG)); }
+    // where a company brain's stem ends: its link to the core starts there
+    function stemTip(i, now) { return compWorld(i, [0, -0.9, -0.37], now); }
     function setupDocks() {
       docks = {
         w: makeDock([-0.70, 0.66, -0.26]),
@@ -1110,10 +1404,15 @@
       return best;
     }
     function readTints() {
-      var cs = window.getComputedStyle(container), K = Math.max(1, states.length);
+      var cs = window.getComputedStyle(container), extra = 0;
       tints = states.map(function (s, i) {
-        var raw = s.tint || cs.getPropertyValue('--brain-state-' + (i + 1)).trim() || cs.getPropertyValue('--st-' + (HUE_KEY[s.id] || HUE_ORDER[i % HUE_ORDER.length])).trim();
-        return parseColor(raw) || oklch(0.80, 0.045, 215 + 360 / K * i);
+        // the state's own color: given with the state, or the page's token for it, or the default palette
+        var code = HUE_KEY[s.id], raw = s.tint || cs.getPropertyValue('--brain-st-' + s.id).trim() ||
+          (code ? cs.getPropertyValue('--st-' + code).trim() : '') || cs.getPropertyValue('--brain-state-' + (i + 1)).trim();
+        var c = parseColor(raw);
+        if (c) return c;
+        if (code && STATE_HUES[code]) { var h = STATE_HUES[code]; return oklch(h[0], h[1], h[2]); }
+        return oklch(0.79, 0.12, EXTRA_HUES[(extra++) % EXTRA_HUES.length]);
       });
       states.forEach(function (s, i) { var t = tints[i]; root.style.setProperty('--hb-st-' + i, 'rgb(' + Math.round(t[0] * 255) + ',' + Math.round(t[1] * 255) + ',' + Math.round(t[2] * 255) + ')'); });
       if (gl) { var a = gl.uni.uTint.value; for (var i = 0; i < 16; i++) { var t = tints[i] || col.ink.rgb; a[i * 3] = t[0]; a[i * 3 + 1] = t[1]; a[i * 3 + 2] = t[2]; } }
@@ -1180,8 +1479,12 @@
     }
     function updateAria() {
       var n = 0; facts.forEach(function (f) { if (visible[f.id] && f.p) n++; });
-      container.setAttribute('aria-label', 'Habitat company brain, a 3D model: ' + n + ' fact' + (n === 1 ? '' : 's') + ' on file across ' +
-        states.length + ' state' + (states.length === 1 ? '' : 's') + ', two agents, the open web, and the core brain, which is not on in this demo.');
+      var facts1 = n + ' fact' + (n === 1 ? '' : 's') + ' on file across ' + states.length + ' state' + (states.length === 1 ? '' : 's');
+      var hl = hlPart ? ' Highlighted: ' + { agents: 'your agents', company: 'your company brain', core: 'the core brain', web: 'the open web' }[hlPart] + '.' : '';
+      container.setAttribute('aria-label', (modeName === 'ecosystem' || modeName === 'opening'
+        ? 'Habitat, a 3D model of the web rebuilt for agents: your company brain (' + facts1 + ') with your agents at work, the core brain under it (the field\'s shared, vetted knowledge), and the open web around the outside.'
+        : 'Habitat company brain, a 3D model: ' + facts1 + ', two agents, the open web, and under it the core brain, the field\'s shared, vetted knowledge.') + hl +
+        (states.length ? ' Up and down arrows go through the states, Enter lists a state\'s facts, left and right arrows turn it.' : ''));
     }
 
     // ---------------- renderers
@@ -1210,29 +1513,54 @@
       Object.keys(attr).forEach(function (k) { geo.setAttribute(k, attr[k]); });
       var uni = {
         uSharp: { value: new Float32Array(64) }, uTint: { value: new Float32Array(48) }, uPR: { value: 1 }, uBase: { value: 2 }, uRef: { value: 5 },
-        uGain: { value: 1.5 }, uOpen: { value: 0 }, uFocus: { value: -1 }, uHover: { value: -1 }, uBMix: { value: 1 }, uAlpha: { value: 1 },
+        uGain: { value: 1.5 }, uOpen: { value: 0 }, uFocus: { value: -1 }, uFocusN: { value: 0 }, uHover: { value: -1 }, uBMix: { value: 1 }, uAlpha: { value: 1 },
         uInk: { value: new T.Vector3().fromArray(col.ink.rgb) }, uRefuse: { value: new T.Vector3().fromArray(col.refuse.rgb) },
         uWarn: { value: new T.Vector2(-9, 0) }, uGhost: { value: new T.Vector2(-9, 0) }, uCut: { value: 0 },
         uWall: { value: new T.Vector4(0, 0, 0, 0) }, uWallR: { value: new T.Vector2(-9, -9) },
         uScan: { value: new T.Vector4(0, 0, 0, -1) }, uScanR: { value: -9 }, uTrace: { value: new T.Vector4(0, 0, 0, 0) }, uTraceRA: { value: new T.Vector2(-9, 0) },
-        uRound: { value: 1 }
+        uRound: { value: 1 }, uLight: { value: new T.Vector4(-1e4, -1e4, 100, 0) }, uVP: { value: new T.Vector2(1, 1) }, uHoverK: { value: 0 }
       };
       var mat = blend(new T.ShaderMaterial({ uniforms: uni, vertexShader: VS_CORTEX, fragmentShader: FS_POINT }));
       var pts = new T.Points(geo, mat); pts.frustumCulled = false; brainG.add(pts);
 
-      var cg = new T.BufferGeometry(); cg.setAttribute('position', new T.BufferAttribute(core.pos, 3));
-      cg.setAttribute('aBand', new T.BufferAttribute(core.band, 1));
-      var cu = { uPR: { value: 1 }, uRef: { value: 5 }, uAlpha: { value: 0.22 }, uSize: { value: 1.8 }, uRot: { value: 0 }, uCol: { value: new T.Vector3().fromArray(col.dim.rgb) }, uRound: { value: 1 } };
+      // the core brain: its own group, placed and scaled at the ecosystem's center
+      var coreG = new T.Group(); scene.add(coreG);
+      coreG.position.set(eco.E[0], eco.E[1], eco.E[2]); coreG.scale.set(eco.cs, eco.cs, eco.cs); coreG.rotation.y = ECO.coreRot * DEG;
+      var cc = cloud.cc, cg = new T.BufferGeometry();
+      cg.setAttribute('position', new T.BufferAttribute(cc.pos, 3));
+      cg.setAttribute('aLev', new T.BufferAttribute(cc.lev, 1)); cg.setAttribute('aSide', new T.BufferAttribute(cc.side, 1)); cg.setAttribute('aShade', new T.BufferAttribute(cc.shade, 1));
+      var cu = { uPR: { value: 1 }, uRef: { value: 5 }, uAlpha: { value: 0.5 }, uSize: { value: 1.6 }, uCol: { value: new T.Vector3().fromArray(col.core.rgb) },
+        uCol2: { value: new T.Vector3().fromArray(col.core2.rgb) }, uBC: { value: new T.Vector4(0, 0, 1, 1) }, uView: { value: new T.Vector2(1, 1) }, uMask: { value: 1 }, uDepth: { value: 2.5 }, uRound: { value: 1 }, uMosaic: { value: 0.5 },
+        uLight: { value: new T.Vector4(-1e4, -1e4, 100, 0) }, uWave: { value: new T.Vector2(-1, 0) } };
       var cmat = blend(new T.ShaderMaterial({ uniforms: cu, vertexShader: VS_CORE, fragmentShader: FS_POINT }));
-      var cpts = new T.Points(cg, cmat); cpts.frustumCulled = false; brainG.add(cpts);
+      var cpts = new T.Points(cg, cmat); cpts.frustumCulled = false; coreG.add(cpts);
+
+      // other companies: an even sample of the same cloud (any prefix is one), once per company, one draw call
+      var K = eco.comps.length - 1, M = Math.min(cloud.n, tier.oc), og = new T.BufferGeometry();
+      var opos = new Float32Array(K * M * 3), oi = new Float32Array(K * M), ogr = new Float32Array(K * M), opa = new Float32Array(K * M);
+      for (var c = 0; c < K; c++) for (var j = 0; j < M; j++) {
+        var at = c * M + j;
+        opos[at * 3] = cloud.pos[j * 3]; opos[at * 3 + 1] = cloud.pos[j * 3 + 1]; opos[at * 3 + 2] = cloud.pos[j * 3 + 2];
+        oi[at] = c; ogr[at] = cloud.groove[j]; opa[at] = cloud.part[j];
+      }
+      og.setAttribute('position', new T.BufferAttribute(opos, 3)); og.setAttribute('aI', new T.BufferAttribute(oi, 1));
+      og.setAttribute('aG', new T.BufferAttribute(ogr, 1)); og.setAttribute('aP', new T.BufferAttribute(opa, 1));
+      var oO = [], oR = [], oT = [], GH = [70, 195, 10, 285, 135, 240, 330, 100];
+      for (c = 0; c < 8; c++) { oO.push(new T.Vector4(0, -50, 0, 0.001)); oR.push(0); oT.push(new T.Vector3().fromArray(oklch(0.82, 0.07, GH[c]))); }
+      var ou = { uO: { value: oO }, uR: { value: oR }, uTn: { value: oT }, uPR: { value: 1 }, uRef: { value: 5 }, uAlpha: { value: 0.5 }, uSize: { value: 1.6 },
+        uCol: { value: new T.Vector3().fromArray(col.ghost.rgb) }, uBC: { value: new T.Vector4(0, 0, 1, 1) }, uView: { value: new T.Vector2(1, 1) }, uRound: { value: 1 } };
+      var omat = blend(new T.ShaderMaterial({ uniforms: ou, vertexShader: VS_OTH, fragmentShader: FS_POINT }));
+      var opts = new T.Points(og, omat); opts.frustumCulled = false; scene.add(opts);
 
       var wg = new T.BufferGeometry(); wg.setAttribute('position', new T.BufferAttribute(web.pos, 3));
-      wg.setAttribute('aOff', new T.BufferAttribute(web.off, 1)); wg.setAttribute('aL', new T.BufferAttribute(web.clump, 1));
-      var wu = { uPR: { value: 1 }, uRef: { value: 5 }, uAlpha: { value: 0.35 }, uSize: { value: 1.8 }, uShell: { value: 3.4 }, uCol: { value: new T.Vector3().fromArray(col.web.rgb) }, uLit: { value: new T.Vector4(-9, 0, -9, 0) }, uBC: { value: new T.Vector4(0, 0, 1, 1) }, uView: { value: new T.Vector2(1, 1) }, uRound: { value: 1 } };
+      wg.setAttribute('aOff', new T.BufferAttribute(web.off, 1)); wg.setAttribute('aL', new T.BufferAttribute(web.clump, 1)); wg.setAttribute('aCtr', new T.BufferAttribute(web.ctr, 3));
+      var wu = { uPR: { value: 1 }, uRef: { value: 5 }, uAlpha: { value: 0.35 }, uSize: { value: 1.8 }, uShell: { value: 3.4 }, uCol: { value: new T.Vector3().fromArray(col.web.rgb) }, uLit: { value: new T.Vector4(-9, 0, -9, 0) }, uBC: { value: new T.Vector4(0, 0, 1, 1) }, uView: { value: new T.Vector2(1, 1) }, uRound: { value: 1 },
+        uWC: { value: new T.Vector3(0, 0, 0) }, uFace: { value: 0.38 }, uLitCol: { value: new T.Vector3().fromArray(col.trip.rgb) }, uBack: { value: 0 }, uBC2: { value: new T.Vector4(-1e4, -1e4, 1, 1) }, uSpread: { value: 1 } };
       var wmat = blend(new T.ShaderMaterial({ uniforms: wu, vertexShader: VS_WEB, fragmentShader: FS_POINT }));
       var wpts = new T.Points(wg, wmat); wpts.frustumCulled = false; webG.add(wpts);
 
-      gl = { T: T, renderer: renderer, scene: scene, camera: camera, brainG: brainG, webG: webG, geo: geo, attr: attr, uni: uni, mat: mat, cg: cg, cu: cu, cmat: cmat, wg: wg, wu: wu, wmat: wmat, pr: Math.min(window.devicePixelRatio || 1, tier.pr) };
+      gl = { T: T, renderer: renderer, scene: scene, camera: camera, brainG: brainG, webG: webG, coreG: coreG, geo: geo, attr: attr, uni: uni, mat: mat, cg: cg, cu: cu, cmat: cmat, cpts: cpts,
+        og: og, ou: ou, omat: omat, opts: opts, oM: M, wg: wg, wu: wu, wmat: wmat, wpts: wpts, pr: Math.min(window.devicePixelRatio || 1, tier.pr) };
       glCanvas.addEventListener('webglcontextlost', onLost, false);
       glCanvas.addEventListener('webglcontextrestored', onRestored, false);
       // compile check
@@ -1249,7 +1577,7 @@
       if (!gl) return;
       try {
         glCanvas.removeEventListener('webglcontextlost', onLost); glCanvas.removeEventListener('webglcontextrestored', onRestored);
-        gl.geo.dispose(); gl.mat.dispose(); gl.cg.dispose(); gl.cmat.dispose(); gl.wg.dispose(); gl.wmat.dispose(); gl.renderer.dispose();
+        gl.geo.dispose(); gl.mat.dispose(); gl.cg.dispose(); gl.cmat.dispose(); gl.og.dispose(); gl.omat.dispose(); gl.wg.dispose(); gl.wmat.dispose(); gl.renderer.dispose();
         if (gl.renderer.forceContextLoss) gl.renderer.forceContextLoss();
       } catch (e) { /* ignore */ }
       gl = null;
@@ -1258,15 +1586,19 @@
       if (kind === 'canvas2d') return;
       if (why && window.console) console.warn('HabitatBrain: using the 2D version (' + why + ')');
       disposeGL();
-      var fresh = document.createElement('canvas'); fresh.className = 'hb-gl';
+      var fresh = document.createElement('canvas'); fresh.className = 'hb-gl'; place(fresh, { width: '100%', height: '100%', display: 'block' });
       root.replaceChild(fresh, glCanvas); glCanvas = fresh;
       kind = 'canvas2d'; tierName = 'c2d'; tier = TIERS.c2d;
       init2D(); resize();
     }
     function init2D() {
       var ctx = glCanvas.getContext('2d');
-      var n = Math.min(cloud.n, TIERS.c2d.cortex), nc = core.band.length, nw = Math.min(web.pos.length / 3, TIERS.c2d.web);
-      c2 = { ctx: ctx, n: n, nc: nc, nw: nw, buckets: {} };
+      var n = Math.min(cloud.n, TIERS.c2d.cortex), nw = Math.min(web.pos.length / 3, TIERS.c2d.web);
+      // the core's contour points, thinned evenly to the 2D budget (every k-th keeps the lines readable)
+      var lev = cloud.cc.lev, ncAll = lev.length, idx = [], keepSlice = ncAll > TIERS.c2d.core * 1.5 ? 2 : 1, keepPt = ncAll > TIERS.c2d.core * 3 ? 2 : 1;
+      var lvN = (cloud.cc.lv || 26) - 1;
+      for (var ci = 0; ci < ncAll; ci++) { if (Math.round(lev[ci] * lvN) % keepSlice || ci % keepPt) continue; idx.push(ci); }
+      c2 = { ctx: ctx, n: n, nw: nw, coreIdx: idx, kc: Math.max(1, Math.round(ncAll / Math.max(1, idx.length))), no: Math.min(cloud.n, TIERS.c2d.oc), buckets: {} };
     }
 
     // ---------------- sizing
@@ -1277,12 +1609,13 @@
       DPR = Math.min(window.devicePixelRatio || 1, 2);
       ov.width = Math.round(W * DPR); ov.height = Math.round(H * DPR);
       col = readTokens(container); applyCssVars();
+      // the page may size the brain in a place: --brain-zoom on the container (1 is the default framing)
+      zoomK = clamp(parseFloat(window.getComputedStyle(container).getPropertyValue("--brain-zoom")) || 1, 0.5, 2);
       if (gl) {
         gl.renderer.setPixelRatio(gl.pr); gl.renderer.setSize(W, H, false);
         gl.camera.aspect = W / H; gl.camera.updateProjectionMatrix();
-        gl.uni.uInk.value.fromArray(col.ink.rgb); gl.uni.uRefuse.value.fromArray(col.refuse.rgb); gl.cu.uCol.value.fromArray(col.dim.rgb); gl.wu.uCol.value.fromArray(col.web.rgb);
-        // small boxes: fewer, individually legible points instead of grain
-        gl.geo.setDrawRange(0, H < 500 ? Math.min(cloud.n, 12000) : Infinity);
+        gl.uni.uInk.value.fromArray(col.ink.rgb); gl.uni.uRefuse.value.fromArray(col.refuse.rgb); gl.wu.uCol.value.fromArray(col.web.rgb);
+        gl.cu.uCol.value.fromArray(col.core.rgb); gl.cu.uCol2.value.fromArray(col.core2.rgb); gl.ou.uCol.value.fromArray(col.ghost.rgb); gl.wu.uLitCol.value.fromArray(col.trip.rgb);
         readTints();
       } else if (c2) {
         glCanvas.width = Math.round(W * DPR); glCanvas.height = Math.round(H * DPR);
@@ -1293,26 +1626,34 @@
 
     // ---------------- events (timelines)
     function clampT(ms) { return clamp(ms == null ? 3600 : +ms || 3600, 2400, 6000); }
+    // your company brain's outline on screen as an ellipse (the measured silhouette when there is one)
+    var silNow = null;
     function brainScreen() {
-      var c = proj([0, -0.05, -0.05], {}), r = 1.04 * basis.k / cam.dist;
+      if (silNow) return { x: silNow.x, y: silNow.y, rx: Math.max(4, silNow.rx * 1.02), ry: Math.max(4, silNow.ry * 1.02) };
+      var c = proj([0, -0.05, -0.05], {}), r = 1.04 * basis.k / c.z;
       return { x: c.x, y: c.y, rx: r, ry: r * 0.8 };
     }
     function pickClump(agentW, n, salt) {
       // nearest clump to the agent's outward direction among clumps that are on screen and not in front of the brain
       var c = proj(agentW, {}), ctr = proj([0, TARGET_Y, 0], {});
       var dir = [c.x - ctr.x, c.y - ctr.y]; var dl = Math.hypot(dir[0], dir[1]) || 1; dir[0] /= dl; dir[1] /= dl;
-      var list = [], bc = brainScreen(), want = (basis.rr || Math.min(W, H) * 0.45) * 1.05;
+      var list = [], bc = brainScreen(), want = (basis.rr || Math.min(W, H) * 0.45) * 1.05, cbx = eco ? coreBox() : null;
       for (var i = 0; i < web.centers.length; i++) {
         var w = webWorld(i), s = proj(w, {});
-        if (s.x < W * 0.05 || s.x > W * 0.95 || s.y < H * 0.05 || s.y > H * 0.95) continue;
-        var facing = vdot(vnorm(w), vnorm(basis.pos)); if (Math.abs(facing) > 0.3) continue;
-        if (Math.hypot((s.x - bc.x) / bc.rx, (s.y - bc.y) / bc.ry) < 1.3) continue;
+        if (s.x < W * 0.04 || s.x > W * 0.96 || s.y < H * 0.04 || s.y > H * 0.96) continue;
+        var facing = webFacing(w); if (Math.abs(facing) > 0.42) continue;
+        var eb = Math.hypot((s.x - bc.x) / bc.rx, (s.y - bc.y) / bc.ry);
+        var ec = cbx ? Math.hypot((s.x - cbx.x) / Math.max(8, (cbx.right - cbx.left) / 2), (s.y - cbx.y) / Math.max(8, (cbx.bottom - cbx.top) / 2)) : 9;
         var ax = s.x - c.x, ay = s.y - c.y, ad = Math.hypot(ax, ay) || 1;
-        list.push({ i: i, score: 0.35 * (ax * dir[0] + ay * dir[1]) / ad + 1.2 * (1 - Math.min(1, Math.abs(ad - want) / want)) });
+        var score = 0.35 * (ax * dir[0] + ay * dir[1]) / ad + 1.2 * (1 - Math.min(1, Math.abs(ad - want) / want)) - 0.8 * Math.abs(facing);
+        if (eb < 1.06) score -= 4 + (1.06 - eb) * 4;
+        if (ec < 1.1) score -= 3;
+        list.push({ i: i, score: score });
       }
       if (!list.length) return hashStr('c' + n + salt) % web.centers.length;
       list.sort(function (a, b) { return b.score - a.score; });
-      return list[hashStr(String(n == null ? 0 : n) + salt) % Math.min(5, list.length)].i;
+      var top = list.filter(function (x) { return x.score > list[0].score - 0.6; }).slice(0, 5);
+      return top[hashStr(String(n == null ? 0 : n) + salt) % top.length].i;
     }
     function arcPoints(a, b, off, amt) {
       // cubic bezier from a to b, control points lifted to radius >= 1.6 from the brain's center
@@ -1383,7 +1724,8 @@
       var q = vlerp(p, inf.mean, 0.5);
       return Math.hypot(q[0], q[2]) < 0.2 ? inf.mean : q;
     }
-    function spinToFace(localP, dur) {
+    function spinToFace(localP, dur, auto) {
+      if (auto && nowFn() < readUntil) { heldSpin = { p: localP, dur: dur }; return; }
       var az = Math.atan2(localP[0], localP[2]);
       var lat = localP[0] >= 0 ? Math.PI / 2 : -Math.PI / 2, dd = Math.atan2(Math.sin(az - lat), Math.cos(az - lat));
       az = lat + clamp(dd, -15 * DEG, 15 * DEG);
@@ -1416,14 +1758,29 @@
         if (e.agent === 'with' && R >= 0) lastAsked = R;
         // turn the asked region into view before anything lands in it or is used from it
         if (ready && e.agent === 'with' && R >= 0 && reg && reg.info[R] && e.type !== 'wrong_state' && (modeName === 'race' || modeName === 'ask') && !drag &&
-          (e.learnedIds.length || e.factIds.length)) spinToFace(reg.info[R].mean || reg.info[R].c, 600);
+          (e.learnedIds.length || e.factIds.length)) spinToFace(reg.info[R].mean || reg.info[R].c, 600, true);
         var a = buildAnim(e);
         a.ambient = !!ev._ambient;
         a.resolve = resolve;
-        if (!ready || destroyed || isPaused() || anims.length >= 6) { finishAnim(a, true); return; }
+        if (!ready || destroyed || isPaused() || anims.length >= 8) { finishAnim(a, true); return; }
         a.t0 = nowFn();
+        var wait = 0;
+        if (a.e.agent === 'with' && (modeName === 'race' || modeName === 'ask')) {
+          // the first answer from the brain of its kind in a run holds its words on screen for READ_MS
+          if (a.firstKind && modeName === 'race' && !firstSeen[a.firstKind]) {
+            firstSeen[a.firstKind] = true;
+            a.readFrom = reduced ? 160 : 760;
+            a.dur = Math.max(a.dur, a.readFrom + READ_MS + 260);
+          }
+          if (a.readFrom != null) {
+            // a set-aside waits until the one being read has had its time; then it gets its own
+            if (a.queue) wait = Math.max(0, readUntil - (a.t0 + a.readFrom - READ_RISE));
+            a.t0 += wait;
+            readUntil = Math.max(readUntil, a.t0 + a.readFrom + READ_MS);
+          }
+        }
         anims.push(a);
-        a.safety = setTimeout(function () { if (a.resolve) { var r = a.resolve; a.resolve = null; if (!options._now) applyEnd(a); r(); } }, a.dur + 500);
+        a.safety = setTimeout(function () { if (a.resolve) { var r = a.resolve; a.resolve = null; if (!options._now) applyEnd(a); r(); } }, wait + a.dur + 500);
         updateSharpTargets(false);
       });
     }
@@ -1452,8 +1809,10 @@
     function siteFor(domain, agentW, n, salt) {
       var ci = domain != null ? siteOf[domain] : null;
       if (ci != null) {
-        var w = webWorld(ci), s = proj(w, {}), fac = vdot(vnorm(w), vnorm(basis.pos));
-        if (s.x > W * 0.04 && s.x < W * 0.96 && s.y > H * 0.04 && s.y < H * 0.96 && Math.abs(fac) < 0.45) return ci;
+        var w = webWorld(ci), s = proj(w, {}), fac = webFacing(w);
+        var cbk = coreBox(), bck = brainScreen(), overCore = Math.hypot((s.x - cbk.x) / Math.max(8, (cbk.right - cbk.left) / 2), (s.y - cbk.y) / Math.max(8, (cbk.bottom - cbk.top) / 2)) < 1.12;
+        if (Math.hypot((s.x - bck.x) / bck.rx, (s.y - bck.y) / bck.ry) < 1.06) overCore = true;
+        if (!overCore && s.x > W * 0.04 && s.x < W * 0.96 && s.y > H * 0.04 && s.y < H * 0.96 && Math.abs(fac) < 0.45) return ci;
       }
       ci = pickClump(agentW, n, salt + (domain || ''));
       if (domain != null) siteOf[domain] = ci;
@@ -1485,22 +1844,42 @@
         var p0 = surfacePath(dock, c.entry, 0.016), p2 = surfacePath(c.entry, c.X, 0.016);
         var full = joinPaths(p0, p2);
         var otherLabel = (states[other.region] && states[other.region].label) || other.stateId;
-        sa = { c: c, path: full, inside: p0.L / full.L, other: other, tag: otherLabel + ' rule. Not used for ' + askedLabel + '.' };
+        sa = { c: c, path: full, inside: p0.L / full.L, other: other, tag: otherLabel + ' rule set aside' };
         a.mark = { r1: R, r2: c.other, X: c.X };
+      }
+      // what just happened, in a few words beside the fact it happened at (1.3.0): "Texas · from the brain",
+      // "Filed 2 facts"; the set-aside one is the refusal's own tag ("Texas rule set aside" on a Florida question)
+      var brainWords = (askedLabel ? askedLabel + ' · ' : '') + 'from the brain' + (w && e.factIds.length >= 2 && e.type === 'assembled' ? ', ' + Math.min(e.factIds.length, 4) + ' facts' : '');
+      var filedWords = 'Filed ' + e.learnedIds.length + ' fact' + (e.learnedIds.length === 1 ? '' : 's');
+      function cap(F, key, text, factId, t, from, to, tone) {
+        if (!w || t < from || t > to || factId == null) return;
+        var k = Math.min(sstep(from, from + 160, t), 1 - sstep(to - 260, to, t));
+        if (k > 0.01) F.caps.push({ key: e.agent + key, text: text, fact: factId, a: k, tone: tone || '', prio: a.readFrom != null });
+      }
+      // the asked state's region lights from the fact outward
+      function regionPulse(F, t, from, factId) {
+        var f = factById[factId], x = (t - from) / 700;
+        if (!f || f.region < 0 || x < 0 || x > 1 || (F.trace && F.trace.amt > 0.5)) return;
+        F.trace = { p: f.p, r: f.region, front: easeOut(x) * 2.4, amt: 0.85 * (1 - x) };
       }
 
       if (reduced) {
-        a.dur = e.type === 'wrong_state' || e.setAsideIds.length ? 1800 : 600;
+        a.dur = e.type === 'wrong_state' || e.setAsideIds.length ? 150 + READ_MS + 150 : e.factIds.length || e.learnedIds.length ? 1600 : 600;
+        if (w && (e.type === 'wrong_state' || e.setAsideIds.length)) { a.readFrom = 150; a.queue = true; }
+        if (w && (e.type === 'memory' || e.type === 'assembled') && e.factIds.length) a.firstKind = e.type === 'assembled' && e.factIds.length > 1 ? 'assembled' : 'memory';
         if (e.setAsideIds.length) prepareSetAside();
         a.update = function (t, F) {
           var k = Math.min(sstep(0, 150, t), 1 - sstep(a.dur - 150, a.dur, t));
           F.ping[e.agent] = Math.max(F.ping[e.agent] || 0, k * 0.5);
           e.factIds.forEach(function (id) { F.fx[id] = F.fx[id] || {}; F.fx[id].flare = k; });
           e.learnedIds.forEach(function (id) { if (t > 150) { land(id, 150, t, F); } });
+          if (e.factIds.length && e.type !== 'partial') cap(F, 'b', brainWords, e.factIds[0], t, 0, a.dur);
+          if (e.learnedIds.length) cap(F, 'f', filedWords, e.learnedIds[0], t, 150, a.dur);
           if (sa) {
-            F.wall = { r1: R, r2: sa.c.other, X: sa.c.X, grow: 1, amt: k };
-            F.refuseLead = { X: sa.c.X, fact: sa.other.id, a: k, text: sa.tag };
-            F.warn = { r: sa.c.other, a: k * 0.7 };
+            // the strongest set-aside on screen keeps the shared slots (see 'wrong_state')
+            if (!F.wall || k >= F.wall.amt) F.wall = { r1: R, r2: sa.c.other, X: sa.c.X, grow: 1, amt: k };
+            if (!F.refuseLead || k >= F.refuseLead.a) F.refuseLead = { X: sa.c.X, fact: sa.other.id, a: k, text: sa.tag };
+            if (!F.warn || k * 0.9 >= F.warn.a) F.warn = { r: sa.c.other, a: k * 0.9 };
             e.setAsideIds.forEach(function (id) { F.fx[id] = F.fx[id] || {}; F.fx[id].refused = 1; });
           }
         };
@@ -1522,7 +1901,6 @@
         visible[id] = true;
         var x = (t - at) / 700;
         if (x <= 1) F.rings.push({ id: id, r: lerp(4, 28, easeOut(x)) / 2, a: 1 - easeOut(x), color: 'accent' });
-        if (!factTags[id] || factTags[id].from !== a) factTags[id] = { from: a, until: nowFn() - (t - at) + 3000, withState: true };
       }
       function leadLit(t, F, from, to) { if (t >= from && t <= to) F.leadLit = Math.max(F.leadLit || 0, Math.sin(Math.PI * (t - from) / (to - from))); }
       // a fact used again: a 600 ms flare, a ring that opens from 6 to 22 px, and its name with "reused"
@@ -1532,7 +1910,6 @@
         if (!a.flared[id]) { a.flared[id] = 1; var f = factById[id]; if (f) f.uses = (f.uses || 0) + 1; delete refusedUntil[id]; }
         F.fx[id].flare = Math.max(F.fx[id].flare || 0, x <= 1 ? Math.sin(Math.PI * Math.min(1, x * 1.6)) * (1 - 0.3 * x) : 0);
         if (x <= 1) F.rings.push({ id: id, r: lerp(6, 22, easeOut(x)), a: 0.9 * (1 - easeOut(x)), color: 'accent' });
-        if (x <= 1.5) F.reuse.push({ id: id, a: 1 - sstep(1.2, 1.5, x) });
         if (x > 1) F.fx[id].settle = 1;
       }
       // a trip to the open web and back; returns the time the carried point is back at the agent
@@ -1542,7 +1919,7 @@
         if (t < start) return;
         var aw = agentWorld(e.agent, nowFn()), ci = getClump(now), cw = webWorld(ci);
         var reach = opts.half ? 0.5 : 1;
-        var colr = w ? 'accent' : 'other';
+        var colr = w ? 'trip' : 'other';
         if (t < start + Tout) {
           var u = (t - start) / Tout;
           var out = arcPoints(aw, cw, 0, reach);
@@ -1571,7 +1948,7 @@
       }
       function dissolve(t, F, at) {
         var x = (t - at) / 700; if (x < 0 || x > 1) return;
-        F.dust.push({ agent: e.agent, x: x, color: w ? 'accent' : 'other' });
+        F.dust.push({ agent: e.agent, x: x, color: w ? 'trip' : 'other' });
       }
       // carried point: down the lead, then over the surface to each learned fact, landing
       function carryIn(t, F, at, ids, region) {
@@ -1582,15 +1959,18 @@
           ids.forEach(function (id) { pulse(sp(id), 'local', easeInOut((tl - 250) / 350), F, 'accent', { tail: 0.25, head: 3 }); });
         }
         ids.forEach(function (id) { land(id, at + 600, t, F); });
+        if (ids.length) { cap(F, 'f', filedWords, ids[0], t, at + 600, at + 2100, ''); regionPulse(F, t, at + 600, ids[0]); }
       }
       // a short refusal for a step whose lookalike was set aside along the way
       function quickWall(t, F, from) {
         if (!sa || t < from) return;
-        var k = sstep(from, from + 120, t) * (1 - sstep(from + 1100, from + 1400, t));
+        // fully shown for READ_MS, like a set-aside of its own (1.3.1; it was about 1 s)
+        var k = sstep(from, from + 120, t) * (1 - sstep(from + 120 + READ_MS, from + 420 + READ_MS, t));
         if (k <= 0) return;
-        F.wall = { r1: R, r2: sa.c.other, X: sa.c.X, grow: easeOut((t - from) / 220), amt: k };
-        F.refuseLead = { X: sa.c.X, fact: sa.other.id, a: k, text: sa.tag };
-        F.warn = { r: sa.c.other, a: 0.5 * k };
+        // the strongest set-aside on screen keeps the shared slots (see 'wrong_state')
+        if (!F.wall || k >= F.wall.amt) F.wall = { r1: R, r2: sa.c.other, X: sa.c.X, grow: easeOut((t - from) / 220), amt: k };
+        if (!F.refuseLead || k >= F.refuseLead.a) F.refuseLead = { X: sa.c.X, fact: sa.other.id, a: k, text: sa.tag };
+        if (!F.warn || 0.5 * k >= F.warn.a) F.warn = { r: sa.c.other, a: 0.5 * k };
         e.setAsideIds.forEach(function (id) { F.fx[id] = F.fx[id] || {}; F.fx[id].refused = 1; });
       }
 
@@ -1599,12 +1979,15 @@
         case 'assembled': {
           var ids = e.factIds.slice(0, 4), multi = e.type === 'assembled' && ids.length > 1;
           if (e.setAsideIds.length) prepareSetAside();
-          a.dur = sa ? 1900 : multi ? 1300 : 1200;
+          a.dur = sa ? 420 + 420 + READ_MS : 1900;
+          if (w && sa) { a.readFrom = 540; a.queue = true; }
+          if (w) a.firstKind = multi ? 'assembled' : 'memory';
           a.update = function (t, F) {
             ping(t, F); qtag(t, F);
             if (t >= 220 && t < 400) pulse(lead, 'local', (t - 220) / 180, F);
             if (t >= 400 && t < 620) ids.forEach(function (id) { pulse(sp(id), 'local', easeInOut((t - 400) / 220), F); });
             ids.forEach(function (id) { flare(id, t, F, 620); });
+            if (ids.length) { regionPulse(F, t, 620, ids[0]); cap(F, 'b', brainWords, ids[0], t, 600, a.dur); }
             if (multi && t >= 620) {
               var ch = surf['ch'] || (surf['ch'] = surfacePath(factById[ids[0]].p, factById[ids[1]].p, 0.016));
               var u = clamp((t - 620) / 200, 0, 1);
@@ -1619,13 +2002,15 @@
         case 'partial': {
           var known = e.factIds.slice(0, 1), model = e.gap === 'model';
           var trip = 0.6 * T;
-          a.dur = Math.max(900, 220 + trip + 600 + 700);
+          a.dur = Math.max(900, 220 + trip + 600 + 1500);
           if (e.setAsideIds.length) prepareSetAside();
+          if (w && sa) { a.readFrom = 540; a.queue = true; a.dur = Math.max(a.dur, 420 + 420 + READ_MS); }
           a.update = function (t, F) {
             ping(t, F); qtag(t, F);
             if (t >= 220 && t < 400) pulse(lead, 'local', (t - 220) / 180, F);
             if (t >= 400 && t < 620) known.forEach(function (id) { pulse(sp(id), 'local', easeInOut((t - 400) / 220), F); });
             known.forEach(function (id) { flare(id, t, F, 620); });
+            if (known.length) { regionPulse(F, t, 620, known[0]); cap(F, 'b', (askedLabel ? askedLabel + ' · ' : '') + 'half from the brain', known[0], t, 600, 220 + trip); }
             leadLit(t, F, 760, 900);
             webTrip(t, F, 220, trip / 2, trip / 2, { half: model });
             carryIn(t, F, 220 + trip, e.learnedIds, R);
@@ -1644,14 +2029,17 @@
           break;
         }
         case 'wrong_state': {
-          // the trust moment, about 2.3 s before any trip to the web:
+          // the trust moment, about 3.3 s before any trip to the web:
           // the match is over there (tinted), the signal runs inside the asked state, hits the shared border,
-          // a wall rises along all of it, the signal is turned back, and a leader names what was set aside
+          // a wall rises along all of it, the signal is turned back, and a leader names what was set aside.
+          // The leader is fully shown from 1.2 s to 3.05 s, long enough to read while a run plays.
           prepareSetAside();
           var hasWeb = e.learnedIds.length > 0;
-          var tw = 0.45 * T, W0 = 2300;
-          a.dur = W0 + (hasWeb ? tw * 2 + 600 + 700 : 500);
-          if (sa && (modeName === 'race' || modeName === 'ask') && !drag) spinToFace(faceFor(R, vlerp(sa.c.X, sa.other.p, 0.5)), 600);
+          var tw = 0.45 * T, W0 = 3300;
+          a.dur = W0 + (hasWeb ? tw * 2 + 600 + 1500 : 500);
+          // the leader is fully shown from 1.2 s; it is read for at least READ_MS (it holds to 3.05 s)
+          if (w && sa) { a.readFrom = 1200; a.queue = true; }
+          if (sa && (modeName === 'race' || modeName === 'ask') && !drag) spinToFace(faceFor(R, vlerp(sa.c.X, sa.other.p, 0.5)), 600, true);
           a.update = function (t, F) {
             ping(t, F); qtag(t, F);
             if (t >= 220 && t < 400) pulse(lead, 'local', (t - 220) / 180, F);
@@ -1659,10 +2047,13 @@
               if (hasWeb) { webTrip(t, F, W0, tw, tw, { half: false }); carryIn(t, F, W0 + 2 * tw, e.learnedIds, R); }
               return;
             }
-            F.hideWithout = t < W0;
+            // two set-asides close together share these slots: the stronger one shows, so a moment
+            // that has faded never blanks the newer one's wall, amber state or label
+            F.hideWithout = F.hideWithout || t < W0;
             if (sa.c.X[1] > 0.25) F.pitch = Math.max(F.pitch || 0, 14 * DEG * Math.min(sstep(0, 600, t), 1 - sstep(W0, W0 + 600, t)));
             var hold = 1 - sstep(W0 - 250, W0, t);
-            F.warn = { r: sa.c.other, a: 0.75 * sstep(400, 700, t) * hold };
+            var warnA = (0.75 + 0.25 * Math.sin(Math.PI * clamp((t - 400) / 700, 0, 1))) * sstep(400, 700, t) * hold;
+            if (!F.warn || warnA >= F.warn.a) F.warn = { r: sa.c.other, a: warnA };
             e.setAsideIds.forEach(function (id) {
               F.fx[id] = F.fx[id] || {};
               if (t >= 300 && t < 900) F.fx[id].pre = sstep(300, 500, t);
@@ -1677,10 +2068,12 @@
               pulse(sa.path, 'local', back, F, 'refuse', { tail: 0.16 * sa.path.L, head: 3.2, squash: sq, a: 1 - sstep(0.75, 1, b), w: 2 });
             }
             if (t >= 880) {
-              F.wall = { r1: R, r2: sa.c.other, X: sa.c.X, grow: easeOut((t - 900) / 220), amt: sstep(880, 960, t) * hold };
-              F.refuseLead = { X: sa.c.X, fact: sa.other.id, a: sstep(1000, 1200, t) * hold, text: sa.tag };
+              var wallA = sstep(880, 960, t) * hold, leadA = sstep(1000, 1200, t) * hold;
+              if (!F.wall || wallA >= F.wall.amt) F.wall = { r1: R, r2: sa.c.other, X: sa.c.X, grow: easeOut((t - 900) / 220), amt: wallA };
+              if (!F.refuseLead || leadA >= F.refuseLead.a) F.refuseLead = { X: sa.c.X, fact: sa.other.id, a: leadA, text: sa.tag };
             }
             if (t >= 900 && t < 1500) F.outline = { r: R, a: Math.sin(Math.PI * clamp((t - 900) / 600, 0, 1)) };
+            if (t >= 880 && t < 1700) F.impact = { X: sa.c.X, u: (t - 880) / 820 };
             var tk = (t - 900) / 300;
             if (tk >= 0 && tk <= 1.6) F.trace = { p: sa.c.X, r: R, front: easeOut(Math.min(1, tk)) * 2.4, amt: 1 - sstep(1.0, 1.6, tk) };
             if (t >= W0 && !a.marked) applyMark();
@@ -1696,8 +2089,9 @@
           }
           var tw2 = 0.45 * T, via = e.viaWeb;
           var hasLearn = e.learnedIds.length > 0;
-          a.dur = 700 + 2 * tw2 + (hasLearn ? 600 + 700 : 700);
+          a.dur = 700 + 2 * tw2 + (hasLearn ? 600 + 1500 : 700);
           if (e.setAsideIds.length) prepareSetAside();
+          if (w && sa) { a.readFrom = 540; a.queue = true; a.dur = Math.max(a.dur, 420 + 420 + READ_MS); }
           a.update = function (t, F) {
             ping(t, F); qtag(t, F);
             if (t >= 220 && t < 400) pulse(lead, 'local', (t - 220) / 180, F);
@@ -1731,6 +2125,18 @@
 
     // ---------------- frame
     function isPaused() { return userPaused || hidden || offscreen || destroyed; }
+    function followPointer(dt) {
+      var want = modeName === 'opening' && !reduced && !options._now ? 1 : 0;
+      att.fx += (want - att.fx) * (1 - Math.exp(-dt / 500));
+      var live = want && att.on && pointer.type !== 'touch' && !drag;
+      var nx = live ? clamp((att.x - W / 2) / (W / 2), -1.3, 1.3) : 0, ny = live ? clamp((att.y - H / 2) / (H / 2), -1.3, 1.3) : 0;
+      var k = 1 - Math.exp(-dt / 520);
+      att.ex += (nx - att.ex) * k; att.ey += (ny - att.ey) * k;
+      var near = live && att.x > -30 && att.y > -30 && att.x < W + 30 && att.y < H + 30;
+      att.la += ((near ? 1 : 0) - att.la) * (1 - Math.exp(-dt / 240));
+      if (!att.seen && att.on) { att.lx = att.x; att.ly = att.y; att.seen = true; }
+      var kl = 1 - Math.exp(-dt / 90); att.lx += (att.x - att.lx) * kl; att.ly += (att.y - att.ly) * kl;
+    }
     function loop() {
       raf = 0;
       if (isPaused()) return;
@@ -1738,9 +2144,13 @@
     }
     function frame() {
       if (!ready || destroyed) return;
+      var pf0 = performance.now();
+      frameNo++;
       var now = nowFn();
       var dt = clamp(now - (lastFrame || now), 0, 50); lastFrame = now;
       if (!options._now) trackPerf(dt);
+      // a turn an event asked for while a moment was being read: now it may happen
+      if (heldSpin && now >= readUntil) { var hs = heldSpin; heldSpin = null; if (!drag) spinToFace(hs.p, hs.dur); }
       // spin: tween, inertia, idle turn
       if (spinTween) {
         var e = easeInOut((now - spinTween.t0) / spinTween.dur);
@@ -1748,32 +2158,68 @@
         if (e >= 1) spinTween = null;
       } else if (!drag) {
         if (Math.abs(spinVel) > 1e-5) { spin += spinVel * dt; spinVel *= Math.pow(0.92, dt / 16.7); }
-        var idleWanted = !reduced && (modeName === 'hero' || modeName === 'rest') && now - lastInteract > 2500;
-        idleAmt = idleWanted ? Math.min(1, idleAmt + dt / 1200) : 0;
+        if (Math.abs(ecoVel) > 1e-6) { ecoYaw = clamp(ecoYaw + ecoVel * dt, -0.5, 0.5); ecoVel *= Math.pow(0.92, dt / 16.7); }
+        if (modeName === 'ecosystem' && now - lastInteract > 4000) { var back = 1 - Math.exp(-dt / 1400); ecoYaw -= ecoYaw * back; pitchOff -= pitchOff * back; }
+        // a slow idle turn; it holds still while the viewer points at a state or has one open
+        var idleWanted = !reduced && (modeName === 'hero' || modeName === 'rest') && now - lastInteract > 2500 && !hoverItem && pointed == null;
+        idleAmt = idleWanted ? Math.min(1, idleAmt + dt / 1200) : Math.max(0, idleAmt - dt / 300);
         spin += (modeName === 'hero' ? 0.09 : 0.06) / 1000 * dt * easeInOut(idleAmt);
+        if (modeName === 'opening') {
+          // the opening sways slowly around a three-quarter side view, the way a brain reads best; a drag turns
+          // it freely, and it drifts back a few seconds after the viewer lets go
+          var calm = now - lastInteract > 2500 && !hoverItem && pointed == null;
+          openAmt = calm ? Math.min(1, openAmt + dt / 1600) : 0;
+          if (calm) {
+            var wantO = cam.yaw + (OPEN_FACE + (reduced ? 0 : 20 * Math.sin(now / 7000))) * DEG, dO = Math.atan2(Math.sin(wantO - spin), Math.cos(wantO - spin));
+            spin += dO * (reduced || options._now ? 1 : (1 - Math.exp(-dt / 1400)) * easeInOut(openAmt));
+            if (now - lastInteract > 4000) pitchOff -= pitchOff * (1 - Math.exp(-dt / 1400));
+          }
+        }
+        if (modeName === 'ecosystem' && cam.eco > 0.01) {
+          var want = (ECO.face[0] + (reduced ? 0 : 10 * Math.sin(now / 8000))) * DEG, dd = want - spin;
+          dd = Math.atan2(Math.sin(dd), Math.cos(dd));
+          spin += dd * (options._now ? 1 : 1 - Math.exp(-dt / 900)) * cam.eco;
+        }
       }
-      heroAmt = modeName === 'hero' ? Math.min(1, heroAmt + dt / 400) : Math.max(0, heroAmt - dt / 400);
+      heroAmt = modeName === 'hero' ? (modeT0 < -1e8 ? 1 : clamp((now - modeT0) / 400, 0, 1)) : (prevMode === 'hero' ? 1 - clamp((now - modeT0) / 400, 0, 1) : 0);
+      followPointer(dt);
       updateCamera(now);
       borderMix = clamp((now - borderT0) / 600, 0, 1);
       var ease = 1 - Math.exp(-dt / 260);
       for (var i = 0; i < 64; i++) sharpCur[i] += (sharpTarget[i] - sharpCur[i]) * ease;
+      // highlight: every part moves from where it was to its new weight, and the picked part to its boost
+      var hk = easeInOut(clamp((now - hlT0) / (reduced ? 200 : 650), 0, 1));
+      PARTS.forEach(function (p) {
+        var w = hlPart == null || hlPart === p ? 1 : HL_DIM[hlPart][p];
+        hlW[p] = lerp(hlFrom.w[p], w, hk); hlB[p] = lerp(hlFrom.b[p], hlPart === p ? 1 : 0, hk);
+      });
 
       // run animations
-      var F = { ping: {}, paths: [], rings: [], fx: {}, tags: [], lit: [], dust: [], chords: [], trails: [], sites: [], reuse: [], siteLabels: [],
+      var F = { ping: {}, paths: [], rings: [], fx: {}, tags: [], lit: [], dust: [], chords: [], trails: [], sites: [], siteLabels: [], caps: [],
         wall: null, scan: null, trace: null, warn: null, outline: null, refuseLead: null, hideWithout: false, focusR: -1, leadLit: 0, leadDim: null, pitch: 0 };
       for (var q = anims.length - 1; q >= 0; q--) {
         var an = anims[q], t = now - an.t0;
         if (t >= an.dur) { finishAnim(an); continue; }
+        if (t < 0) continue;   // a set-aside waiting its turn
         an.update(t, F);
       }
       if (F.focusR < 0 && ghost && anims.length) F.focusR = ghost.index;
       if (animPitch !== F.pitch) { animPitch = F.pitch; updateCamera(now); }
+      silNow = null; silNow = silhouette();
+      F.eco = ecoAgents(now, F);
       frameFx = F;
       var open = reduced ? 1 : clamp((now - readyAt) / 900, 0, 1.5);
+      var p0 = performance.now();
       if (gl) renderGL(now, F, open); else if (c2) render2D(now, F, open);
+      var p1 = performance.now();
       drawOverlay(now, F);
+      var p2 = performance.now();
       if (pointer.moved) { pointer.moved = false; doHover(); }
+      if (cardItem && cardItem.track) { var ia = stateIndex(cardItem.id), an = ia >= 0 ? regionAnchor(ia) : null; if (an) placeCard(an.x, an.y); }
+      timing.render += ((p1 - p0) - timing.render) * 0.1; timing.overlay += ((p2 - p1) - timing.overlay) * 0.1;
+      timing.logic += ((p0 - pf0) - timing.logic) * 0.1; timing.frames++;
     }
+    var timing = { logic: 0, render: 0, overlay: 0, frames: 0 };
     function trackPerf(dt) {
       if (!gl || options.quality === 'high' || options.quality === 'low') return;
       if (nowFn() - readyAt < 1000 || dt <= 0) return;
@@ -1789,44 +2235,90 @@
     }
     function shrinkBase() { return clamp(Math.sqrt(H / 700), 0.9, 1.15); }
     function focusOf(F) { return F.focusR >= 0 ? F.focusR : focusRegion; }
+    // the state that lights up under the pointer, or the one pointed at from outside
+    function litState() { return hoverItem && hoverItem.kind === 'state' ? stateIndex(hoverItem.id) : pointed != null ? stateIndex(pointed) : -1; }
     function ghostAmt(now) { return ghost ? (reduced ? 1 : sstep(0, 300, now - ghost.t0)) : 0; }
-    function cutAmt(now) { return reduced ? 0 : heroAmt * sstep(readyAt + 150, readyAt + 600, now) * (1 - sstep(readyAt + 2000, readyAt + 2700, now)); }
+    // fade-ins of the opening, by part (ms after the model is ready)
+    function introOf(part, now) {
+      if (reduced) return 1;
+      var at = { core: [250, 900], others: [700, 900], web: [1300, 900] }[part];
+      return clamp((now - readyAt - at[0]) / at[1], 0, 1);
+    }
+    function othersW() { return lerp(hlW.company, 1, 0.5 * hlB.core) * (1 - 0.4 * hlB.company); }
 
     function renderGL(now, F, open) {
       var u = gl.uni;
       gl.brainG.rotation.y = spin; gl.webG.rotation.y = webSpin();
       gl.camera.position.set(basis.pos[0], basis.pos[1], basis.pos[2]); gl.camera.up.set(0, 1, 0); gl.camera.lookAt(basis.tgt[0], basis.tgt[1], basis.tgt[2]);
-      var pr = gl.pr;
-      u.uPR.value = pr; u.uBase.value = cam.base * shrinkBase(); u.uRef.value = cam.dist; u.uOpen.value = open; u.uBMix.value = borderMix;
-      u.uGain.value = 1.5 * (cam.gain || 1);
+      var pr = gl.pr, ce = cam.eco;
+      var bc = brainScreen();
+      // your company brain: in the ecosystem it is smaller on screen, so it draws fewer, finer points
+      var full = cloud.n * (H < 500 ? Math.min(1, 12000 / cloud.n) : 1) * (tierStep >= 2 ? 0.55 : 1);
+      gl.geo.setDrawRange(0, Math.round(full * lerp(1, 0.6, ce * (1 - cam.you))));
+      u.uPR.value = pr; u.uBase.value = cam.base * shrinkBase(); u.uRef.value = basis.bd; u.uOpen.value = open; u.uBMix.value = borderMix;
+      // the opening breathes: your company brain brightens and settles about every five seconds
+      var breathe = att.fx * (0.5 + 0.5 * Math.sin(now / 820));
+      u.uGain.value = 1.5 * (cam.gain || 1) * (1 + 0.08 * breathe); u.uBase.value *= 1 + 0.04 * breathe;
+      u.uHoverK.value = att.fx; u.uVP.value.set(W, H);
+      u.uLight.value.set(att.lx, H - att.ly, Math.max(70, Math.min(W, H) * 0.15), att.la * att.fx);
+      u.uAlpha.value = hlW.company * (1 + 0.3 * hlB.company);
       for (var i = 0; i < 64; i++) u.uSharp.value[i] = 0.55 + 0.45 * sharpCur[i];
-      u.uFocus.value = focusOf(F); u.uHover.value = hoverItem && hoverItem.kind === 'state' ? stateIndex(hoverItem.id) : -1;
+      u.uFocus.value = focusOf(F); u.uFocusN.value = F.warn && F.warn.a > 0.05 ? 0.7 : 0; u.uHover.value = litState();
       u.uWarn.value.set(F.warn ? F.warn.r : -9, F.warn ? F.warn.a : 0);
       u.uGhost.value.set(ghost ? ghost.index : -9, ghostAmt(now));
-      u.uCut.value = cutAmt(now);
+      u.uCut.value = 0;
       if (F.wall) { u.uWall.value.set(F.wall.X[0], F.wall.X[1], F.wall.X[2], F.wall.amt * 0.6); u.uWallR.value.set(F.wall.r1, F.wall.r2); } else u.uWall.value.w = 0;
       if (F.scan) { u.uScan.value.set(F.scan.p[0], F.scan.p[1], F.scan.p[2], F.scan.u); u.uScanR.value = F.scan.r; } else u.uScan.value.w = -1;
       if (F.trace) { u.uTrace.value.set(F.trace.p[0], F.trace.p[1], F.trace.p[2], F.trace.front); u.uTraceRA.value.set(F.trace.r, F.trace.amt); } else u.uTraceRA.value.y = 0;
-      gl.cu.uPR.value = pr; gl.cu.uRef.value = cam.dist; gl.cu.uSize.value = 2.1 * shrinkBase();
-      gl.cu.uAlpha.value = 0.8 * (reduced ? 1 : clamp((now - readyAt - 300) / 600, 0, 1));
-      gl.cu.uRot.value = -spin - now / 1000 * 0.02;
-      gl.wu.uPR.value = pr; gl.wu.uRef.value = cam.dist; gl.wu.uShell.value = cam.shell;
-      var bc = brainScreen(); gl.wu.uBC.value.set(bc.x, H - bc.y, bc.rx, bc.ry); gl.wu.uView.value.set(W, H);
-      gl.wu.uAlpha.value = 0.9 * (reduced ? 1 : clamp((now - readyAt - 1500) / 900, 0, 1));
+      // the core brain: always there, calm; brighter in the ecosystem, quieter under your brain in the run
+      var cd = vdist(basis.pos, coreWorld([0, 0.15, 0]));
+      gl.cu.uPR.value = pr; gl.cu.uRef.value = cd; gl.cu.uDepth.value = 0.95 * eco.cs;
+      gl.cu.uSize.value = lerp(1.7, 1.55, ce) * shrinkBase() * (1 + 0.25 * hlB.core);
+      gl.cu.uAlpha.value = introOf('core', now) * lerp(coreQuiet(), 0.62, ce) * lerp(1, 0.55, cam.you) * hlW.core * (1 + 0.9 * hlB.core);
+      gl.cu.uBC.value.set(bc.x, H - bc.y, bc.rx, bc.ry); gl.cu.uView.value.set(W, H); gl.cu.uMask.value = 1; gl.cu.uMosaic.value = 0.45 + 0.4 * hlB.core;
+      // a quiet pulse rises through the core brain's contour lines, one every 5.6 s (the opening only)
+      var cyc = (now % 5600) / 5600;
+      gl.cu.uWave.value.set(lerp(-0.2, 1.25, cyc), att.fx * 0.85 * sstep(0, 0.08, cyc) * (1 - sstep(0.8, 1, cyc)));
+      gl.cu.uLight.value.set(att.lx, H - att.ly, Math.max(90, Math.min(W, H) * 0.2), 0.7 * att.la * att.fx);
+      // the other companies: only in the ecosystem
+      var oa = ce * introOf('others', now) * 0.66 * othersW();
+      gl.opts.visible = oa > 0.003;
+      if (gl.opts.visible) {
+        var ou = gl.ou;
+        for (var c = 1; c < eco.comps.length && c <= 8; c++) {
+          var o = eco.comps[c]; ou.uO.value[c - 1].set(o.p[0], o.p[1], o.p[2], o.s); ou.uR.value[c - 1] = compRot(c, now);
+        }
+        ou.uPR.value = pr; ou.uRef.value = cam.dist; ou.uAlpha.value = oa; ou.uSize.value = 1.7 * shrinkBase();
+        ou.uBC.value.set(bc.x, H - bc.y, bc.rx * 0.98, bc.ry * 0.98); ou.uView.value.set(W, H);
+      }
+      // the open web: the far field
+      gl.webG.position.set(basis.wc[0], basis.wc[1], basis.wc[2]);
+      gl.wu.uPR.value = pr; gl.wu.uRef.value = cam.dist; gl.wu.uShell.value = cam.shell; gl.wu.uWC.value.set(basis.wc[0], basis.wc[1], basis.wc[2]);
+      gl.wu.uFace.value = 0.38 + 0.25 * hlB.web; gl.wu.uBack.value = cam.wring; gl.wu.uSpread.value = lerp(1, 2.4, cam.wring);
+      gl.wu.uBC.value.set(bc.x, H - bc.y, bc.rx, bc.ry); gl.wu.uView.value.set(W, H);
+      var cbx = coreBox(); gl.wu.uBC2.value.set(cbx.x, H - cbx.y, Math.max(8, (cbx.right - cbx.left) / 2), Math.max(8, (cbx.bottom - cbx.top) / 2));
+      gl.wu.uSize.value = lerp(1.8, 2.1, ce) * (1 + 0.35 * hlB.web);
+      gl.wu.uAlpha.value = 0.9 * introOf('web', now) * lerp(1, 1.8, ce) * hlW.web * (1 + 1.1 * hlB.web);
+      var wcol = col.web.rgb, wk = 0.42 * ce, inkc = col.ink.rgb, tc = col.trip.rgb, tk = 0.45 * hlB.web;
+      var wc0 = [lerp(wcol[0], inkc[0], wk), lerp(wcol[1], inkc[1], wk), lerp(wcol[2], inkc[2], wk)];
+      gl.wu.uCol.value.set(lerp(wc0[0], tc[0], tk), lerp(wc0[1], tc[1], tk), lerp(wc0[2], tc[2], tk));
       var L = F.lit; gl.wu.uLit.value.set(L[0] ? L[0][0] : -9, L[0] ? L[0][1] : 0, L[1] ? L[1][0] : -9, L[1] ? L[1][1] : 0);
       gl.renderer.render(gl.scene, gl.camera);
     }
+    // under your brain during a run, the core stays present but quiet (the run asks your company brain)
+    function coreQuiet() { return modeName === 'race' || modeName === 'ask' ? 0.26 : 0.34; }
 
     // canvas2d version of the same shading: one fill color per region tint, bucketed by opacity
     var c2col = {};
+    function sat(c, k) { var g = 0.299 * c[0] + 0.587 * c[1] + 0.114 * c[2]; return [clamp(g + (c[0] - g) * k, 0, 1), clamp(g + (c[1] - g) * k, 0, 1), clamp(g + (c[2] - g) * k, 0, 1)]; }
     function c2Color(key, F) {
       var kind = key.charAt(0), r = +key.slice(1);
       var ink = col.ink.rgb, t = tints[r] || ink, c;
       if (kind === 'i') c = ink;
       else if (kind === 'l') c = [1, 1, 1];
-      else if (kind === 'r') c = [lerp(ink[0], t[0], 0.88), lerp(ink[1], t[1], 0.88), lerp(ink[2], t[2], 0.88)];
-      else if (kind === 'f') c = [Math.min(1, t[0] * 1.12), Math.min(1, t[1] * 1.12), Math.min(1, t[2] * 1.12)];
-      else { var m = 0.5 * (F.warn ? F.warn.a : 0), b0 = [lerp(ink[0], t[0], 0.88), lerp(ink[1], t[1], 0.88), lerp(ink[2], t[2], 0.88)], rf = col.refuse.rgb; c = [lerp(b0[0], rf[0], m), lerp(b0[1], rf[1], m), lerp(b0[2], rf[2], m)]; }
+      else if (kind === 'r') c = sat(t, 1.3);
+      else if (kind === 'f') { var fn = F.warn && F.warn.a > 0.05 ? 0.7 : 0; c = [lerp(Math.min(1, t[0] * 1.12), 0.93, fn), lerp(Math.min(1, t[1] * 1.12), 0.93, fn), lerp(Math.min(1, t[2] * 1.12), 0.93, fn)]; }
+      else { var m = 0.78 * (F.warn ? F.warn.a : 0), rf = col.refuse.rgb; c = [lerp(t[0], rf[0], m), lerp(t[1], rf[1], m), lerp(t[2], rf[2], m)]; }
       return 'rgb(' + Math.round(c[0] * 255) + ',' + Math.round(c[1] * 255) + ',' + Math.round(c[2] * 255) + ')';
     }
     function render2D(now, F, open) {
@@ -1837,7 +2329,9 @@
       var B = c2.buckets, i;
       Object.keys(B).forEach(function (k) { B[k].length = 0; });
       var cs = Math.cos(spin), sn = Math.sin(spin), s = {}, base = cam.base * shrinkBase(), gain = cam.gain || 1;
-      var fr = focusOf(F), hr = hoverItem && hoverItem.kind === 'state' ? stateIndex(hoverItem.id) : -1, gA = ghostAmt(now);
+      var fr = focusOf(F), hr = litState(), gA = ghostAmt(now);
+      var hlC = hlW.company * (1 + 0.3 * hlB.company);
+      n = Math.round(n * lerp(1, 0.7, cam.eco * (1 - cam.you)));
       for (i = 0; i < n; i++) {
         var x = P[i * 3], y = P[i * 3 + 1], z = P[i * 3 + 2];
         var nx = Nn[i * 3], ny = Nn[i * 3 + 1], nz = Nn[i * 3 + 2];
@@ -1875,9 +2369,9 @@
         if (isC) { al *= rg % 2 ? 1.18 : 0.82; ck = 'r' + rg; }
         if (gA > 0 && rg === ghost.index) al *= lerp(1, 0.55, gA);
         if (fr >= 0) { if (rg === fr) { ck = 'f' + rg; al *= 1.25; } else al *= 0.55; }
-        if (hr >= 0 && rg === hr) al *= 1.15;
-        if (F.warn && F.warn.a > 0.05 && rg === F.warn.r) { ck = 'w' + rg; al *= 1 + 0.35 * F.warn.a; }
-        al = (al + extra + lit * 0.7) * o;
+        if (hr >= 0 && rg === hr) { al *= 1.45; if (lit < 0.3) lit = 0.12; }
+        if (F.warn && F.warn.a > 0.05 && rg === F.warn.r) { ck = 'w' + rg; al *= 1 + 0.7 * F.warn.a; }
+        al = (al + extra + lit * 0.7) * o * hlC;
         // canvas points are sparser: lift their alpha so the shape reads the same
         al = Math.min(1, al * 2.1);
         var lv = Math.min(15, Math.round(al * 15)); if (lv <= 0) continue;
@@ -1895,33 +2389,66 @@
         for (var k = 0; k < arr.length; k += 2) ctx.fillRect(arr[k] - sz / 2, arr[k + 1] - sz / 2, sz, sz);
       });
       ctx.globalAlpha = 1;
-      // core: switched off, scanline rows
-      var coreA = 0.5 * (reduced ? 1 : clamp((now - readyAt - 300) / 600, 0, 1));
-      if (coreA > 0) {
-        var rot = -spin - now / 1000 * 0.02, rc = Math.cos(rot), rs = Math.sin(rot);
-        for (i = 0; i < c2.nc; i++) {
-          var cx = core.pos[i * 3], cy = core.pos[i * 3 + 1], cz = core.pos[i * 3 + 2], bd = core.band[i] > 0.5;
-          if (bd) { var bx = cx * rc + cz * rs; cz = -cx * rs + cz * rc; cx = bx; }
-          proj([cx * cs + cz * sn, cy, -cx * sn + cz * cs], s);
-          ctx.fillStyle = col.dim.s(Math.min(1, coreA * (bd ? 1.9 : 1)));
-          ctx.fillRect(s.x - 0.9, s.y - 0.9, 1.8, 1.8);
+      // the core brain: its contour points, bucketed by brightness; hidden where your brain covers it
+      var bcs = brainScreen(), ce = cam.eco, CC = cloud.cc, E = eco.E, ksz = eco.cs, cr0 = Math.cos(ECO.coreRot * DEG), sr0 = Math.sin(ECO.coreRot * DEG);
+      var coreA = introOf('core', now) * lerp(coreQuiet(), 0.62, ce) * lerp(1, 0.55, cam.you) * hlW.core * (1 + 0.9 * hlB.core) * 1.5;
+      var cd0 = vdist(basis.pos, coreWorld([0, 0.15, 0])), dep = 0.95 * eco.cs;
+      var CB = {};
+      if (coreA > 0.005) {
+        for (var ii = 0; ii < c2.coreIdx.length; ii++) {
+          i = c2.coreIdx[ii];
+          var qx = CC.pos[i * 3] * ksz, qz = CC.pos[i * 3 + 2] * ksz;
+          proj([E[0] + qx * cr0 + qz * sr0, E[1] + CC.pos[i * 3 + 1] * ksz, E[2] - qx * sr0 + qz * cr0], s);
+          if (s.x < -2 || s.y < -2 || s.x > W + 2 || s.y > H + 2) continue;
+          var tz = clamp((s.z - (cd0 - dep)) / (2 * dep), 0, 1);
+          var ca = coreA * lerp(1, 0.3, tz) * (0.62 + 0.5 * CC.lev[i]) * lerp(1, 0.62 + 0.76 * CC.shade[i], 0.45 + 0.4 * hlB.core) * sstep(0.86, 1.08, Math.hypot((s.x - bcs.x) / bcs.rx, (s.y - bcs.y) / bcs.ry));
+          var cl = Math.min(10, Math.round(ca * 10)); if (cl <= 0) continue;
+          (CB[cl] || (CB[cl] = [])).push(s.x, s.y);
         }
+        var csz = clamp(1.6 * shrinkBase(), 1.2, 2.2);
+        Object.keys(CB).forEach(function (k) {
+          var arr = CB[k]; ctx.fillStyle = (+k > 6 ? col.core2 : col.core).s(+k / 10);
+          for (var q = 0; q < arr.length; q += 2) ctx.fillRect(arr[q] - csz / 2, arr[q + 1] - csz / 2, csz, csz);
+        });
       }
-      // web
-      var bcs = brainScreen(), wa = 0.9 * (reduced ? 1 : clamp((now - readyAt - 1500) / 900, 0, 1));
+      // the other companies: a few hundred points each, ghosted
+      var oa = ce * introOf('others', now) * 0.5 * othersW() * 2.2;
+      if (oa > 0.005) {
+        var OB = {};
+        for (var c = 1; c < eco.comps.length; c++) {
+          var o = eco.comps[c], rr = compRot(c, now), rc = Math.cos(rr), rs = Math.sin(rr);
+          for (i = 0; i < c2.no; i++) {
+            var lx = P[i * 3] * o.s, ly = P[i * 3 + 1] * o.s, lz = P[i * 3 + 2] * o.s;
+            proj([o.p[0] + lx * rc + lz * rs, o.p[1] + ly, o.p[2] - lx * rs + lz * rc], s);
+            if (s.x < -2 || s.y < -2 || s.x > W + 2 || s.y > H + 2) continue;
+            var oA = oa * lerp(0.22, 0.8, cloud.groove[i]) * (cloud.part[i] > 0.5 ? 0.55 : 1);
+            var ol = Math.min(10, Math.round(oA * 10)); if (ol <= 0) continue;
+            (OB[ol] || (OB[ol] = [])).push(s.x, s.y);
+          }
+        }
+        Object.keys(OB).forEach(function (k) {
+          var arr = OB[k]; ctx.fillStyle = col.ghost.s(+k / 10);
+          for (var q = 0; q < arr.length; q += 2) ctx.fillRect(arr[q] - 0.8, arr[q + 1] - 0.8, 1.6, 1.6);
+        });
+      }
+      // the open web: the far field
+      var wa = 0.9 * introOf('web', now) * lerp(1, 0.8, ce) * hlW.web * (1 + 1.1 * hlB.web);
       if (wa > 0) {
-        var ws = webSpin(), wc = Math.cos(ws), wsn = Math.sin(ws), camN = vnorm(basis.pos);
+        var ws = webSpin(), wcs = Math.cos(ws), wsn = Math.sin(ws), WC = basis.wc, camN = vnorm(vsub(basis.pos, WC));
+        var face = 0.38 + 0.25 * hlB.web, litC = col.trip.rgb;
         for (i = 0; i < c2.nw; i++) {
-          var r = cam.shell + web.off[i], dx = web.pos[i * 3], dy = web.pos[i * 3 + 1], dz = web.pos[i * 3 + 2];
-          var wxx = dx * wc + dz * wsn, wzz = -dx * wsn + dz * wc;
+          var r = cam.shell + web.off[i], spr = lerp(1, 2.4, cam.wring), cx0 = web.ctr[i * 3], cy0 = web.ctr[i * 3 + 1], cz0 = web.ctr[i * 3 + 2];
+          var dx = cx0 + (web.pos[i * 3] - cx0) * spr, dy = cy0 + (web.pos[i * 3 + 1] - cy0) * spr, dz = cz0 + (web.pos[i * 3 + 2] - cz0) * spr, dl = Math.sqrt(dx * dx + dy * dy + dz * dz) || 1;
+          dx /= dl; dy /= dl; dz /= dl;
+          var wxx = dx * wcs + dz * wsn, wzz = -dx * wsn + dz * wcs;
           var facing = wxx * camN[0] + dy * camN[1] + wzz * camN[2];
-          var aa = wa * (1 - sstep(0.10, 0.38, Math.abs(facing)));
+          var aa = wa * Math.max(1 - sstep(face * 0.3, face, Math.abs(facing)), cam.wring * 0.55 * sstep(-0.15, -0.55, facing));
           var li = 0; F.lit.forEach(function (L) { if (L[0] === web.clump[i]) li = Math.max(li, L[1]); });
           aa = Math.max(aa, li * 0.8); if (aa < 0.01) continue;
-          proj([wxx * r, dy * r, wzz * r], s);
+          proj([WC[0] + wxx * r, WC[1] + dy * r, WC[2] + wzz * r], s);
           aa *= sstep(1.0, 1.3, Math.hypot((s.x - bcs.x) / bcs.rx, (s.y - bcs.y) / bcs.ry)); aa = Math.max(aa, li * 0.8);
           if (aa < 0.01) continue;
-          ctx.fillStyle = li > 0 ? 'rgba(220,227,242,' + aa.toFixed(3) + ')' : col.web.s(Math.min(1, aa * 1.6));
+          ctx.fillStyle = li > 0 ? mixCss(col.web.rgb, litC, li * 0.85, aa) : col.web.s(Math.min(1, aa * 1.6));
           ctx.fillRect(s.x - 0.9, s.y - 0.9, 1.8, 1.8);
         }
       }
@@ -1935,10 +2462,18 @@
     function label(key, text, x, y, a, cls, align, opt) {
       opt = opt || {};
       var L = labelPool[key];
-      if (!L) { L = { el: document.createElement('div'), text: null, cls: null, tx: '', op: '', sq: null }; labelsEl.appendChild(L.el); labelPool[key] = L; }
-      if (L.text !== text) { L.el.textContent = text; L.text = text; L.w = 0; }
+      if (!L) { L = { el: document.createElement('div'), text: null, cls: null, tx: '', op: '', sq: null, c: null }; L.el.style.position = 'absolute'; L.el.style.left = '0'; L.el.style.top = '0'; labelsEl.appendChild(L.el); labelPool[key] = L; }
+      // a part's label: a color mark, the title, an optional dashed tag and a second line (all escaped)
+      var content = opt.part ? '\u0001' + text + '|' + (opt.sub || '') + '|' + (opt.tag || '') + '|' + (opt.hollow ? 1 : 0) : text;
+      if (L.text !== content) {
+        if (opt.part) {
+          L.el.innerHTML = '<i' + (opt.hollow ? ' class="o"' : '') + '></i>' + esc(text) + (opt.tag ? '<em>' + esc(opt.tag) + '</em>' : '') + (opt.sub ? '<span>' + esc(opt.sub) + '</span>' : '');
+        } else L.el.textContent = text;
+        L.text = content; L.w = 0;
+      }
       var c = 'hb-l ' + (cls || ''); if (L.cls !== c) { L.el.className = c; L.cls = c; L.w = 0; }
       if (opt.sq && L.sq !== opt.sq) { L.el.style.setProperty('--sq', opt.sq); L.sq = opt.sq; }
+      if (opt.color && L.c !== opt.color) { L.el.style.setProperty('--c', opt.color); L.c = opt.color; }
       if (!L.w) { L.w = L.el.offsetWidth || text.length * 6; L.h = L.el.offsetHeight || 16; }
       if (a < 0.02) return null;
       labelSeen[key] = 1;
@@ -2059,10 +2594,28 @@
           while (lo > 0 && c0 - run.cum[lo - 1] <= reach) lo--;
           while (hi < run.pts.length - 1 && run.cum[hi + 1] - c0 <= reach) hi++;
           if (hi <= lo) return;
-          var sp = projRun(run, 0), sp2 = projRun(run, 0.03);
+          var g = clamp(W0.grow, 0, 1), sp = projRun(run, 0), top = projRun(run, 0.02 + 0.12 * easeOut(g));
+          // the fence: filled between the border and its raised edge where it faces the viewer
+          var k, segOpen = false;
+          ctx.fillStyle = refS(0.2 * W0.amt);
+          for (k = lo; k <= hi; k++) {
+            var ok = Math.min(sp[k].f, top[k].f) > -0.1;
+            if (ok && !segOpen) { ctx.beginPath(); ctx.moveTo(sp[k].x, sp[k].y); segOpen = { from: k }; }
+            if (ok) ctx.lineTo(sp[k].x, sp[k].y);
+            if ((!ok || k === hi) && segOpen) {
+              var end = ok ? k : k - 1;
+              for (var b2 = end; b2 >= segOpen.from; b2--) ctx.lineTo(top[b2].x, top[b2].y);
+              ctx.closePath(); ctx.fill(); segOpen = false;
+            }
+          }
+          ctx.lineWidth = 1; ctx.strokeStyle = refS(0.45 * W0.amt);
+          for (k = lo; k <= hi; k += 2) {
+            if (Math.min(sp[k].f, top[k].f) <= -0.1) continue;
+            ctx.beginPath(); ctx.moveTo(sp[k].x, sp[k].y); ctx.lineTo(top[k].x, top[k].y); ctx.stroke();
+          }
           ctx.lineCap = 'round';
-          strokeRun(ctx, sp2, lo + 1, hi, refS, W0.amt * 0.55, 1.25);
-          strokeRun(ctx, sp, lo + 1, hi, refS, W0.amt, 2.5);
+          strokeRun(ctx, top, lo + 1, hi, refS, W0.amt * 0.85, 1.5);
+          strokeRun(ctx, sp, lo + 1, hi, refS, W0.amt, 3);
           ctx.lineCap = 'butt';
           drawn = true;
         });
@@ -2098,23 +2651,230 @@
       return best && best.s.f > -0.15 ? best.s : null;
     }
 
+    // ---------------- the ecosystem's agents: an illustration of agents at work (no numbers, no facts)
+    // Each agent keeps to a post near your company brain. It asks the brain first (a short trip in and back);
+    // now and then it goes out to the open web, comes back and files what it found in the brain.
+    // most trips end in the brain; one in four or five goes out to the web and comes back to file what it found
+    var EA = [
+      { a0: 0.2, r: 1.5, y: 0.72, w: 0.15, off: 0, plan: 'aaaw' },
+      { a0: 2.35, r: 1.62, y: 0.06, w: -0.12, off: 2300, plan: 'awaaa' },
+      { a0: 4.3, r: 1.44, y: 1.02, w: 0.1, off: 4700, plan: 'aaaaw' }
+    ];
+    var EA_DUR = { a: 2600, w: 6400 }, eaSite = {}, eaFact = {}, surfGrid = null;
+    // the fact on file nearest the brain's surface toward an agent, facing the viewer: an answer from the brain
+    // lights a real fact (one choice per trip)
+    function factToward(P, key) {
+      if (eaFact[key] !== undefined) return eaFact[key];
+      var S0 = surfToward(P), best = null, bd = 0.55;
+      facts.forEach(function (f) {
+        if (!f.p || !visible[f.id] || facingOf(f.p, f.n) < 0.2) return;
+        var d = vdist(toWorld(f.p), S0); if (d < bd) { bd = d; best = f; }
+      });
+      if (Object.keys(eaFact).length > 40) eaFact = {};
+      return (eaFact[key] = best ? best.id : null);
+    }
+    // the outermost cortex point in each of 32 x 16 directions from the brain's center
+    function buildSurfGrid() {
+      var g = new Int32Array(512).fill(-1), best = new Float32Array(512), P = cloud.pos, C = BRAIN_C;
+      for (var j = 0; j < cloud.n; j++) {
+        if (cloud.part[j] !== 0) continue;
+        var dx = P[j * 3] - C[0], dy = P[j * 3 + 1] - C[1], dz = P[j * 3 + 2] - C[2], l = Math.sqrt(dx * dx + dy * dy + dz * dz) || 1;
+        var b = gridBin([dx / l, dy / l, dz / l]);
+        if (l > best[b]) { best[b] = l; g[b] = j; }
+      }
+      surfGrid = g;
+    }
+    function gridBin(d) {
+      var ia = Math.floor((Math.atan2(d[0], d[2]) + Math.PI) / (2 * Math.PI) * 32) & 31;
+      var ie = clamp(Math.floor((Math.asin(clamp(d[1], -1, 1)) + Math.PI / 2) / Math.PI * 16), 0, 15);
+      return ie * 32 + ia;
+    }
+    // the point on your brain's surface toward a world point (it turns with the brain)
+    function surfToward(wp) {
+      var d = rotY(vnorm(vsub(wp, BRAIN_C)), -spin), j = surfGrid ? surfGrid[gridBin(d)] : -1;
+      if (j < 0) { d[1] = Math.max(d[1], 0.2); j = nearestCortex(vnorm(d)); }
+      return toWorld(vadd(ptOf(j), vscale(nOf(j), 0.015)));
+    }
+    function eaPost(i, now) {
+      var A = EA[i], th = A.a0 + (reduced ? 0 : A.w * now / 1000), rr = A.r * lerp(0.82, 1, cam.eco) * lerp(1, 0.8, cam.you);
+      return [Math.sin(th) * rr, A.y * lerp(0.8, 1, cam.eco) * lerp(1, 0.55, cam.you) + (reduced ? 0 : 0.05 * Math.sin(now / 1300 + i * 2)), Math.cos(th) * rr - 0.06];
+    }
+    function eaSiteFor(i, id, from) {
+      var key = i + ':' + id; if (eaSite[key] != null) return eaSite[key];
+      var a = proj(from, {}), list = [];
+      for (var c = 0; c < web.centers.length; c++) {
+        var w = webWorld(c), s = proj(w, {});
+        if (s.x < W * 0.07 || s.x > W * 0.93 || s.y < H * 0.07 || s.y > H * 0.9) continue;
+        if (!webShows(w)) continue;
+        var dd = Math.hypot(s.x - a.x, s.y - a.y) / Math.max(W, H);
+        list.push({ c: c, v: -Math.abs(dd - 0.34) - (s.y > H * 0.6 ? 0.15 : 0) });
+      }
+      list.sort(function (p, q) { return q.v - p.v; });
+      var ci = list.length ? list[hashStr('ea' + key) % Math.min(4, list.length)].c : hashStr(key) % web.centers.length;
+      var keys = Object.keys(eaSite); if (keys.length > 40) eaSite = {};
+      return (eaSite[key] = ci);
+    }
+    function eaArc(a, b) {
+      var d = vdist(a, b), up = [0, 0.22 * d, 0];
+      var c1 = vadd(vlerp(a, b, 0.3), up), c2 = vadd(vlerp(a, b, 0.72), vscale(up, 0.55)), pts = [];
+      for (var k = 0; k <= 32; k++) {
+        var t = k / 32, u = 1 - t;
+        pts.push([u * u * u * a[0] + 3 * u * u * t * c1[0] + 3 * u * t * t * c2[0] + t * t * t * b[0],
+          u * u * u * a[1] + 3 * u * u * t * c1[1] + 3 * u * t * t * c2[1] + t * t * t * b[1],
+          u * u * u * a[2] + 3 * u * u * t * c1[2] + 3 * u * t * t * c2[2] + t * t * t * b[2]]);
+      }
+      return mkPath(pts);
+    }
+    // what each agent is doing at this moment: its position, a moving head with its path, rings, a lit site
+    function agentsShown() { return Math.max(cam.eco, hlB.agents, hlB.web); }
+    function ecoAgents(now, F) {
+      if (!eco || agentsShown() < 0.02 || !web) return null;
+      var out = [];
+      EA.forEach(function (A, i) {
+        var P = eaPost(i, now), plan = A.plan, per = 0, k;
+        for (k = 0; k < plan.length; k++) per += EA_DUR[plan[k]];
+        var t = reduced ? -1 : now - (readyAt + 1600) + A.off;
+        var st = { pos: P, i: i };
+        if (t >= 0) {
+          var cyc = Math.floor(t / per), tt = t - cyc * per, si = 0;
+          while (tt >= EA_DUR[plan[si]]) { tt -= EA_DUR[plan[si]]; si++; }
+          var id = cyc * plan.length + si, S;
+          if (plan[si] === 'a') {
+            var fa = factToward(P, i + ':' + id), fo = fa != null ? factById[fa] : null;
+            S = fo ? toWorld(vadd(fo.p, vscale(fo.n, 0.01))) : surfToward(P);
+            if (tt < 420) { var go = mkPath([P, S]); st.pos = pathAt(go, easeInOut(tt / 420)); st.path = go; st.u = easeInOut(tt / 420); st.color = 'agents'; }
+            else if (tt < 640) { st.pos = S; st.ring = { p: S, r: lerp(3, lerp(13, 19, cam.you), easeOut((tt - 420) / 220)), a: 1 - (tt - 420) / 220, color: 'accent' }; st.touch = 1; }
+            else if (tt < 1060) { var bk = mkPath([S, P]); st.pos = pathAt(bk, easeInOut((tt - 640) / 420)); }
+            // the fact it found flares, and its state's region pulses
+            if (fo && tt >= 420 && tt < 1500) {
+              var fx = F.fx[fo.id] || (F.fx[fo.id] = {}), xa = (tt - 420) / 1080;
+              fx.flare = Math.max(fx.flare || 0, Math.sin(Math.PI * Math.min(1, xa * 1.6)) * (1 - 0.3 * xa) * agentsShown());
+              if (!F.trace && fo.region >= 0) F.trace = { p: fo.p, r: fo.region, front: easeOut(xa) * 2.2, amt: 0.75 * (1 - xa) * agentsShown() };
+            }
+          } else {
+            var ci = eaSiteFor(i, id, P), Wp = webWorld(ci);
+            if (tt < 1800) { var out1 = eaArc(P, Wp); st.u = easeInOut(tt / 1800); st.pos = pathAt(out1, st.u); st.path = out1; st.color = 'trip'; }
+            else if (tt < 2100) { st.pos = Wp; st.site = ci; setLitE(F, ci, 1); }
+            else if (tt < 3900) {
+              var back = eaArc(Wp, P); st.u = easeInOut((tt - 2100) / 1800); st.pos = pathAt(back, st.u); st.path = back; st.color = 'trip'; st.carry = true;
+              if (tt < 2400) setLitE(F, ci, 1 - (tt - 2100) / 300);
+            } else if (tt < 4400) {
+              S = surfToward(P); var inn = mkPath([P, S]); st.u = easeInOut((tt - 3900) / 500); st.pos = pathAt(inn, st.u); st.path = inn; st.color = 'file'; st.carry = true;
+            } else if (tt < 5200) {
+              S = surfToward(P); var x = (tt - 4400) / 800;
+              st.ring = { p: S, r: lerp(4, 24, easeOut(x)), a: 1 - easeOut(x), color: 'accent' };
+              st.pos = pathAt(mkPath([S, P]), easeInOut(Math.min(1, x * 1.4)));
+              st.filed = S;
+            }
+          }
+        }
+        out.push(st);
+      });
+      return out;
+    }
+    function setLitE(F, ci, amt) { if (F.lit.length < 2) F.lit.push([ci, amt * agentsShown()]); }
+    function drawEcoAgents(ctx, now, list) {
+      if (!list) return;
+      var ce = agentsShown(), wA = hlW.agents, boost = hlB.agents, s = {};
+      var accS = col.accent.s, tripS = col.trip.s;
+      list.forEach(function (st) {
+        var a = ce * wA * (reduced ? 1 : clamp((now - readyAt - 1200) / 600, 0, 1));
+        if (a <= 0.01) return;
+        if (st.path) {
+          var colr = st.color === 'trip' ? tripS : st.color === 'agents' ? col.agents.s : accS;
+          if (st.color === 'trip') strokePath(ctx, st.path, 'world', 0, 1, colr, 1.2, a * 0.26, false);
+          var hp = proj(pathAt(st.path, st.u), {});
+          if (att.fx > 0.02) {
+            ctx.save(); ctx.globalCompositeOperation = 'lighter';
+            strokePath(ctx, st.path, 'world', Math.max(0, st.u - 0.34), st.u, colr, 7, a * 0.2 * att.fx, true);
+            var hrgb = st.color === 'trip' ? col.trip.rgb : st.color === 'agents' ? col.agents.rgb : col.accent.rgb;
+            var hg = ctx.createRadialGradient(hp.x, hp.y, 0, hp.x, hp.y, 11);
+            hg.addColorStop(0, mixCss(hrgb, [1, 1, 1], 0.5, 0.75 * a * att.fx)); hg.addColorStop(1, mixCss(hrgb, hrgb, 0, 0));
+            ctx.fillStyle = hg; ctx.beginPath(); ctx.arc(hp.x, hp.y, 11, 0, Math.PI * 2); ctx.fill();
+            ctx.restore();
+          }
+          strokePath(ctx, st.path, 'world', Math.max(0, st.u - 0.45), st.u, colr, 2.4 + boost, a, true);
+          ctx.fillStyle = mixCss(st.color === 'trip' ? col.trip.rgb : st.color === 'agents' ? col.agents.rgb : col.accent.rgb, [1, 1, 1], 0.45, a); ctx.beginPath(); ctx.arc(hp.x, hp.y, 2.6, 0, Math.PI * 2); ctx.fill();
+        }
+        if (st.ring) {
+          var rp = proj(st.ring.p, {});
+          ctx.lineWidth = 1.4; ctx.strokeStyle = accS(st.ring.a * a); ctx.beginPath(); ctx.arc(rp.x, rp.y, st.ring.r, 0, Math.PI * 2); ctx.stroke();
+          ctx.fillStyle = accS(st.ring.a * a); ctx.beginPath(); ctx.arc(rp.x, rp.y, 2.4, 0, Math.PI * 2); ctx.fill();
+        }
+        if (st.site != null) {
+          var sp = proj(webWorld(st.site), {});
+          ctx.lineWidth = 1.3; ctx.strokeStyle = tripS(0.9 * a); ctx.beginPath(); ctx.arc(sp.x, sp.y, 7, 0, Math.PI * 2); ctx.stroke();
+        }
+        proj(st.pos, s);
+        var sc = (0.72 + 0.25 * boost) * clamp(Math.sqrt(s.s / (basis.k / 6)), 0.8, 1.15) * (W < 560 ? 0.78 : 1);
+        var gp = { x: s.x, y: s.y };
+        var halo = ctx.createRadialGradient(s.x, s.y, 0, s.x, s.y, 20 * sc);
+        var agS = col.agents.s;
+        halo.addColorStop(0, agS(0.24 * a)); halo.addColorStop(1, agS(0));
+        ctx.fillStyle = halo; ctx.beginPath(); ctx.arc(s.x, s.y, 20 * sc, 0, Math.PI * 2); ctx.fill();
+        glyph(ctx, gp, agS, sc, a, st.touch ? 0.6 : 0, false);
+        if (st.carry) { ctx.fillStyle = (st.color === 'file' ? mixCss(col.trip.rgb, col.accent.rgb, st.u, a) : tripS(a)); ctx.beginPath(); ctx.arc(s.x + 9 * sc, s.y - 9 * sc, 3 * sc + 0.5, 0, Math.PI * 2); ctx.fill(); }
+        pickCache.push({ kind: 'agent', id: 'with', x: s.x, y: s.y, extra: true });
+        // no label lands on an agent at work
+        if (a > 0.3) reserve(s.x - 13 * sc, s.y - 13 * sc, 26 * sc, 26 * sc);
+        st.sx = s.x; st.sy = s.y;
+      });
+    }
+    // an agent: a rounded square with a solid center (circles mean facts)
+    function glyph(ctx, p, color, sc, alpha, pingK, focus) {
+      var h = 11 * sc * (1 + 0.35 * (pingK || 0)) * (focus ? 1.15 : 1);
+      ctx.lineWidth = 1.5; ctx.strokeStyle = color(alpha);
+      ctx.fillStyle = 'rgba(10,12,15,' + (0.7 * alpha).toFixed(3) + ')';
+      roundRect(ctx, p.x - h, p.y - h, 2 * h, 2 * h, 4 * sc); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = color(alpha); roundRect(ctx, p.x - 3 * sc, p.y - 3 * sc, 6 * sc, 6 * sc, 1.5 * sc); ctx.fill();
+      if (pingK > 0.01) { ctx.lineWidth = 1; ctx.strokeStyle = color(alpha * pingK * 0.6); roundRect(ctx, p.x - h - 6 * pingK, p.y - h - 6 * pingK, 2 * h + 12 * pingK, 2 * h + 12 * pingK, 6); ctx.stroke(); }
+    }
+    // each company brain's link to the core: from the end of its stem down into the core's flank, dashed.
+    function drawLinks(ctx, now) {
+      if (!eco) return;
+      var ce = cam.eco, coreA = introOf('core', now), coreS = col.core.s, s0 = {}, s1 = {};
+      eco.comps.forEach(function (o, i) {
+        var a = i === 0 ? lerp(modeName === 'race' || modeName === 'ask' ? 0.22 : 0.32, 0.5, ce) : ce * introOf('others', now) * 0.42 * othersW();
+        a *= coreA * lerp(1, 1.6, hlB.core) * Math.max(hlW.core, i === 0 ? hlW.company : othersW());
+        if (a <= 0.01) return;
+        var A = stemTip(i, now), B = o.coreAt, c1 = vadd(A, [0, -0.55 * (i === 0 ? 1 : 0.8), 0]), c2 = vadd(B, vscale(o.coreN, 0.55));
+        ctx.lineWidth = 1.2 + 0.6 * hlB.core; ctx.setLineDash([3, 4]); ctx.lineDashOffset = 0;
+        ctx.strokeStyle = coreS(a); ctx.beginPath();
+        for (var k = 0; k <= 24; k++) {
+          var t = k / 24, u = 1 - t, p = [
+            u * u * u * A[0] + 3 * u * u * t * c1[0] + 3 * u * t * t * c2[0] + t * t * t * B[0],
+            u * u * u * A[1] + 3 * u * u * t * c1[1] + 3 * u * t * t * c2[1] + t * t * t * B[1],
+            u * u * u * A[2] + 3 * u * u * t * c1[2] + 3 * u * t * t * c2[2] + t * t * t * B[2]];
+          proj(p, s0); if (k === 0) ctx.moveTo(s0.x, s0.y); else ctx.lineTo(s0.x, s0.y);
+        }
+        ctx.stroke(); ctx.setLineDash([]); ctx.lineDashOffset = 0;
+        proj(B, s1); ctx.fillStyle = coreS(Math.min(1, a * 1.6)); ctx.beginPath(); ctx.arc(s1.x, s1.y, 2.2, 0, Math.PI * 2); ctx.fill();
+      });
+    }
     function drawOverlay(now, F) {
       var ctx = octx;
       ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
       ctx.clearRect(0, 0, W, H);
-      pickCache = []; placed = [];
+      pickCache = []; placed = clearRects.slice();
       if (!docks) { sweepLabels(); return; }
       var small = H < 340, phone = W < 560;
       margin = phone ? 16 : 10;
-      var intro = reduced ? 1 : clamp((now - readyAt - 1200) / 600, 0, 1);
+      var ce = cam.eco;
+      // the run's two agents belong to the company view; in the ecosystem your agents are drawn at work instead
+      var evOn = anims.some(function (a) { return !a.ambient; });
+      var intro = (reduced ? 1 : clamp((now - readyAt - 1200) / 600, 0, 1)) * Math.max(1 - ce, evOn ? 0.9 : 0) * hlW.agents;
       var s = {};
-      var inkS = col.ink.s, accS = col.accent.s, othS = col.other.s, refS = col.refuse.s;
-      function colOf(c) { return c === 'other' ? othS : c === 'refuse' ? refS : accS; }
-      function rgbOf(c) { return c === 'other' ? col.other.rgb : c === 'refuse' ? col.refuse.rgb : col.accent.rgb; }
-      var sil = silhouette();
+      var inkS = col.ink.s, accS = col.accent.s, othS = col.other.s, refS = col.refuse.s, tripS = col.trip.s;
+      function colOf(c) { return c === 'other' ? othS : c === 'refuse' ? refS : c === 'trip' ? tripS : accS; }
+      function rgbOf(c) { return c === 'other' ? col.other.rgb : c === 'refuse' ? col.refuse.rgb : c === 'trip' ? col.trip.rgb : col.accent.rgb; }
+      var sil = silNow || silhouette();
 
+      // 0. the links from each company brain down to the core brain
+      drawLinks(ctx, now);
       // 1. the states' borders, under everything
+      ctx.globalAlpha = clamp(hlW.company * lerp(1, 0.8, ce), 0, 1);
       drawBorders(ctx, now, F);
+      ctx.globalAlpha = 1;
       // the asked region's outline, traced in the accent while its question plays
       if (F.outline && F.outline.a > 0.01) {
         reg.borders.forEach(function (b) {
@@ -2152,27 +2912,32 @@
           pickCache.push({ kind: 'agent', id: 'with', x: r.a.x, y: r.a.y, extra: true });
         });
       }
-      var wr = drawDocked(docks.w, 1, accS, 1, F.leadLit, F.leadDim);
-      var wa = wr.a;
-      glyph(wa, accS, 1, intro, F.ping['with'], focusAgentId === 'with');
-      reserve(wa.x - 14, wa.y - 14, 28, 28);
-      pickCache.push({ kind: 'agent', id: 'with', x: wa.x, y: wa.y });
-      var wo = withoutScreen();
-      glyph(wo, othS, 1, intro, F.ping['without'], focusAgentId === 'without');
-      // under it, an empty dashed box: it keeps nothing
-      var bx = wo.x - 19, by = wo.y + 17, bw = 38, bh = 13;
-      ctx.setLineDash([2, 2]); ctx.lineWidth = 1; ctx.strokeStyle = othS(0.5 * intro); ctx.strokeRect(bx + 0.5, by + 0.5, bw, bh); ctx.setLineDash([]);
-      reserve(wo.x - 14, wo.y - 14, 28, 44);
-      pickCache.push({ kind: 'agent', id: 'without', x: wo.x, y: wo.y });
+      var wa, wo = withoutScreen(), bx = wo.x - 19, by = wo.y + 17, bw = 38, bh = 13;
+      if (intro > 0.01) {
+        var wr = drawDocked(docks.w, 1, accS, 1, F.leadLit, F.leadDim);
+        wa = wr.a;
+        glyph(wa, col.agents.s, 1, intro, F.ping['with'], focusAgentId === 'with');
+        reserve(wa.x - 14, wa.y - 14, 28, 28);
+        pickCache.push({ kind: 'agent', id: 'with', x: wa.x, y: wa.y });
+        // the agent without Habitat belongs to the race; how it works and ask the brain are about your agent on Habitat
+        if (showWithout()) {
+          glyph(wo, othS, 1, intro, F.ping['without'], focusAgentId === 'without');
+          // under it, an empty dashed box: it keeps nothing
+          ctx.setLineDash([2, 2]); ctx.lineWidth = 1; ctx.strokeStyle = othS(0.5 * intro); ctx.strokeRect(bx + 0.5, by + 0.5, bw, bh); ctx.setLineDash([]);
+          reserve(wo.x - 14, wo.y - 14, 28, 44);
+          pickCache.push({ kind: 'agent', id: 'without', x: wo.x, y: wo.y });
+        }
+      } else wa = proj(toWorld(docks.w.agent), {});
       var agentScreen = { 'with': wa, without: wo };
 
       // 3. what stays for the rest of the run: visited sites, refused walls
-      var siteScreen = {};
+      var siteScreen = {}, cbs = coreBox();
       Object.keys(marks.sites).forEach(function (k) {
-        var ci = +k, wp = webWorld(ci), sp2 = proj(wp, {}), fac = vdot(vnorm(wp), vnorm(basis.pos));
+        var ci = +k, wp = webWorld(ci), sp2 = proj(wp, {}), fac = webFacing(wp);
         if (Math.abs(fac) > 0.5 || sp2.x < 0 || sp2.x > W || sp2.y < 0 || sp2.y > H) return;
+        if (Math.hypot((sp2.x - cbs.x) / Math.max(8, (cbs.right - cbs.left) / 2), (sp2.y - cbs.y) / Math.max(8, (cbs.bottom - cbs.top) / 2)) < 1.0) return;
         var m = marks.sites[k];
-        if (m.w) { ctx.fillStyle = accS(0.55); ctx.beginPath(); ctx.arc(sp2.x - (m.o ? 3 : 0), sp2.y, 2.2, 0, Math.PI * 2); ctx.fill(); }
+        if (m.w) { ctx.fillStyle = tripS(0.55); ctx.beginPath(); ctx.arc(sp2.x - (m.o ? 3 : 0), sp2.y, 2.2, 0, Math.PI * 2); ctx.fill(); }
         if (m.o) { ctx.fillStyle = othS(0.6); ctx.beginPath(); ctx.arc(sp2.x + (m.w ? 3 : 0), sp2.y, 2.2, 0, Math.PI * 2); ctx.fill(); }
         siteScreen[k] = sp2;
       });
@@ -2186,6 +2951,7 @@
       // 4. facts: a disc that grows with reuse, one thin ring per reuse, a short tick toward its source
       var pend = pendingSet();
       var factScreen = {};
+      ctx.globalAlpha = clamp(hlW.company, 0, 1);
       facts.forEach(function (f) {
         if (!f.p || !visible[f.id] || pend[f.id]) return;
         var wp = toWorld(f.p); proj(wp, s);
@@ -2203,7 +2969,7 @@
         // the source stub: points away from the brain's center
         var src = f.source || {};
         var ox = sx - sil.x, oy = sy - sil.y, ol = Math.hypot(ox, oy) || 1; ox /= ol; oy /= ol;
-        var rr = 3 + 1.2 * Math.min(uses, 3);
+        var rr = (3 + 1.2 * Math.min(uses, 3)) * lerp(1, 0.72, ce * (1 - cam.you));
         if (refused) {
           var ra = Math.max(vis, 0.85);
           ctx.lineWidth = 1.5; ctx.strokeStyle = refS(ra);
@@ -2237,9 +3003,18 @@
         }
         pickCache.push({ kind: 'fact', id: f.id, x: sx, y: sy });
       });
+      ctx.globalAlpha = 1;
 
       // 5. the wall and the refusal
       if (F.wall && F.wall.amt > 0.01) drawWall(ctx, F.wall, now);
+      if (F.impact) {
+        var ip = proj(toWorld(F.impact.X), {});
+        [0, 0.22].forEach(function (d0) {
+          var u = (F.impact.u - d0) / (1 - d0); if (u <= 0 || u >= 1) return;
+          ctx.lineWidth = 2.2 * (1 - u) + 0.6; ctx.strokeStyle = refS(0.95 * (1 - u));
+          ctx.beginPath(); ctx.arc(ip.x, ip.y, 6 + 40 * easeOut(u), 0, Math.PI * 2); ctx.stroke();
+        });
+      }
       var refuseTag = null;
       if (F.refuseLead && F.refuseLead.a > 0.01) {
         var RL = F.refuseLead, xs = proj(toWorld(RL.X), {}), ff = factById[RL.fact];
@@ -2300,16 +3075,20 @@
           ctx.fillRect(x - 1, y - 1, 2, 2);
         }
       });
+      // the ecosystem's agents at work
+      drawEcoAgents(ctx, now, F.eco);
 
       // ---- labels, in priority order: the refusal first
       if (refuseTag) {
         var side = refuseTag.nx >= 0 ? 1 : -1;
         label('sa', refuseTag.text, refuseTag.x + refuseTag.nx * 14 * side, refuseTag.y + refuseTag.ny * 14 * side, refuseTag.a, 'refuse', refuseTag.nx * side >= 0 ? 'left' : 'right', { dir: [refuseTag.nx * side, refuseTag.ny * side], force: true });
       }
-      F.reuse.forEach(function (r) {
-        var p = factScreen[r.id], f = factById[r.id]; if (!p || !f) return;
-        var right = p.x < W * 0.6;
-        label('r:' + r.id, shortTopic(f) + ' · reused', right ? p.x + 14 : p.x - 14, p.y - 16, r.a, 'fact', right ? 'left' : 'right', { dir: [0, -1] });
+      // a moment being read (its caption) is placed last, so it keeps the caption slot it shares with others
+      F.caps.sort(function (x, y) { return (x.prio ? 1 : 0) - (y.prio ? 1 : 0); });
+      F.caps.forEach(function (c) {
+        var p = factScreen[c.fact]; if (!p) return;
+        var right = p.x < W * 0.62;
+        label('ev:' + c.key, c.text, right ? p.x + 16 : p.x - 16, p.y - 22, c.a, 'ev' + (c.tone ? ' ' + c.tone : ''), right ? 'left' : 'right', { dir: [0, -1] });
       });
       var factLabelCount = 0;
       facts.forEach(function (f) {
@@ -2325,39 +3104,49 @@
       });
       var qOf = {};
       F.tags.forEach(function (tg) { if (tg.at && tg.a > 0.3) qOf[tg.at] = tg.text; });
+      // the parts of the place, while the ecosystem is in view
+      var st0 = settled(now);
+      if (ce > 0.05 && st0 > 0.01) drawPartLabels(ctx, now, sil, F.eco, phone, st0);
       // agents: labels outside, beside or below the glyph
-      var agentLabels = !(modeName === 'hero' && phone);
+      var agentLabels = !(modeName === 'hero' && phone) && intro > 0.01;
       if (agentLabels) {
         var wl = wa.x < W / 2;
-        var lw = label('a:with', 'Agent on Habitat' + (qOf['with'] ? ' · ' + qOf['with'] : ''), wl ? wa.x - 18 : wa.x + 18, wa.y, intro, 'ag', wl ? 'right' : 'left', { dir: [0, -1] });
-        if (lw && trips) label('a:with:n', plural(trips.with, 'web trip'), wl ? wa.x - 18 : wa.x + 18, wa.y + 16, intro * 0.85, 'cnt', wl ? 'right' : 'left', { dir: [0, 1] });
-        if (!F.hideWithout) {
-          var lo = label('a:without', 'Agent without Habitat' + (qOf.without ? ' · ' + qOf.without : ''), wo.x, by + bh + 12, intro, 'ago', 'center', { dir: [0, 1], oneWay: true });
-          if (lo && trips) label('a:without:n', plural(trips.without, 'web trip'), wo.x, lo.y + lo.h + 8, intro * 0.85, 'cnt', 'center', { dir: [0, 1], oneWay: true });
+        var lia = intro * st0;
+        var lw = label('a:with', 'Agent on Habitat' + (qOf['with'] ? ' · ' + qOf['with'] : ''), wl ? wa.x - 18 : wa.x + 18, wa.y, lia, 'ag', wl ? 'right' : 'left', { dir: [0, -1] });
+        if (lw && trips) label('a:with:n', plural(trips.with, 'web trip'), wl ? wa.x - 18 : wa.x + 18, wa.y + 16, lia * 0.85, 'cnt', wl ? 'right' : 'left', { dir: [0, 1] });
+        if (!F.hideWithout && showWithout()) {
+          var lo = label('a:without', 'Agent without Habitat' + (qOf.without ? ' · ' + qOf.without : ''), wo.x, by + bh + 12, lia, 'ago', 'center', { dir: [0, 1], oneWay: true });
+          if (lo && trips) label('a:without:n', plural(trips.without, 'web trip'), wo.x, lo.y + lo.h + 8, lia * 0.85, 'cnt', 'center', { dir: [0, 1], oneWay: true });
         }
       }
       wallMarks.forEach(function (wm) {
         label('wm:' + wm.k, wm.m.count + ' set aside', wm.s.x + 10, wm.s.y - 14, 0.9, 'refuse-s', 'left', { dir: [0, -1] });
       });
       // hero leaders: what the three things are
-      var heroLeaders = heroAmt > 0.01;
+      var heroLeaders = heroAmt > 0.01 && ce < 0.95;
       if (heroLeaders) drawLeaders(ctx, now, sil, phone);
+      if (!heroLeaders && ce < 0.5 && !phone && !small) {
+        var cq = coreAnchor(sil.x - sil.rx * 0.4, H - 24);
+        if (cq) partLabel(ctx, { key: 'L:core2', title: 'Core brain', tag: '', hollow: true, color: col.core.css, ax: cq.x, ay: cq.y,
+          lx: cq.x + 18, ly: Math.min(H - 22, cq.y + 10), align: 'left', a: 0.75 * (1 - ce) * settled(now) * (hlPart == null || hlPart === 'core' ? 1 : 0.35), dir: [0, -1] });
+      }
       // the states: outside the silhouette, joined by a leader in the state's tint
-      drawStateLabels(ctx, now, F, sil, intro);
+      // (in the ecosystem only when your company brain is the highlighted part)
+      var stA = (reduced ? 1 : clamp((now - readyAt - 1200) / 600, 0, 1)) * lerp(1, hlB.company, ce) * hlW.company * lerp(1, settled(now), ce > 0.02 || camTo ? 1 : 0);
+      drawStateLabels(ctx, now, F, sil, stA);
       // the open web: a site's name while a trip lands on it
       F.siteLabels.forEach(function (sl) {
         var sp4 = proj(webWorld(sl.ci), {});
         label('site:' + sl.ci, sl.text, sp4.x + 10, sp4.y - 12, sl.a, 'site', sp4.x > W * 0.7 ? 'right' : 'left', { dir: [0, -1] });
       });
-      if (!heroLeaders && modeName !== 'rest' && W > 420) {
+      if (!heroLeaders && modeName !== 'rest' && W > 420 && ce < 0.5) {
         var wlab = webLabelPoint(sil);
         if (wlab) label('L:web2', trips ? 'Open web · ' + plural(trips.with + trips.without, 'trip') : 'Open web', wlab.x, wlab.y, 0.8 * intro, 'ld', 'right', { dir: [0, 1] });
       }
       if (ambientRun) {
         var nv = 0; facts.forEach(function (f) { if (visible[f.id] && !pend[f.id]) nv++; });
-        label('cap', 'Replaying the test run · company brain: ' + plural(nv, 'fact'), margin, H - 14, 0.85, 'cap', 'left', { force: true });
+        label('cap', 'Replaying the run · company brain: ' + plural(nv, 'fact'), margin, H - 14, 0.85, 'cap', 'left', { force: true });
       }
-      if (hintUntil > now) label('hint', 'Drag to turn · hover a state', W / 2, H - 14, Math.min(1, (hintUntil - now) / 400), 'cap', 'center', { force: true });
       sweepLabels();
     }
     function plural(n, w) { return n + ' ' + w + (n === 1 ? '' : 's'); }
@@ -2371,31 +3160,189 @@
       var x = Math.min(W - margin, sil.right + (W - sil.right) * 0.55), y = Math.max(14, sil.top - 4);
       return x - sil.right > 40 ? { x: x, y: y } : null;
     }
-    function drawLeaders(ctx, now, sil, phone) {
-      var la = heroAmt * (reduced ? 1 : clamp((now - readyAt - 1500) / 900, 0, 1));
+    // a part's label with its leader line: from the anchor (ax, ay) to the label's near edge
+    function partLabel(ctx, o) {
+      if (o.a <= 0.01) return null;
+      var cls = 'part' + (o.align === 'right' ? ' r' : '') + (o.hl ? ' hl' : '');
+      var r = label(o.key, o.title, o.lx, o.ly, o.a, cls, o.align, { part: true, sub: o.sub, tag: o.tag, hollow: o.hollow, color: o.color, dir: o.dir || [0, 1] });
+      if (!r) return null;
+      var endX = o.align === 'right' ? r.x + r.w + 6 : o.align === 'center' ? r.x + r.w / 2 : r.x - 6, endY = o.align === 'center' ? (o.above ? r.y + r.h + 4 : r.y - 4) : r.y + 9;
+      if (o.ax != null) {
+        var mx = o.align === 'center' ? endX : (o.ax + endX) / 2;
+        ctx.lineWidth = 1; ctx.strokeStyle = col.ink.s(0.42 * o.a);
+        ctx.beginPath(); ctx.moveTo(o.ax, o.ay);
+        if (o.align === 'center') ctx.lineTo(endX, endY); else { ctx.lineTo(mx, endY); ctx.lineTo(endX, endY); }
+        ctx.stroke();
+        ctx.fillStyle = col.ink.s(0.95 * o.a); ctx.beginPath(); ctx.arc(o.ax, o.ay, 2, 0, Math.PI * 2); ctx.fill();
+      }
+      return r;
+    }
+    // the core brain's outline on screen (a sample of its contour points)
+    var coreBoxAt = -1, coreBoxV = null, frameNo = 0, coreCands = null;
+    function coreBox() {
+      if (coreBoxAt === frameNo && coreBoxV) return coreBoxV;
+      coreBoxAt = frameNo; coreBoxV = coreBoxCalc(); return coreBoxV;
+    }
+    function coreBoxCalc() {
+      var x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9, s = {};
+      for (var a = 0; a < 16; a++) {
+        var c = Math.cos(a / 16 * Math.PI * 2), sn = Math.sin(a / 16 * Math.PI * 2);
+        [[c * 0.82, 0.05, sn * 0.98], [c * 0.6, 0.62, sn * 0.75], [c * 0.7, -0.42, sn * 0.85]].forEach(function (lp) {
+          proj(coreWorld(lp), s); x0 = Math.min(x0, s.x); x1 = Math.max(x1, s.x); y0 = Math.min(y0, s.y); y1 = Math.max(y1, s.y);
+        });
+      }
+      return { left: x0, right: x1, top: y0, bottom: y1, x: (x0 + x1) / 2, y: (y0 + y1) / 2 };
+    }
+    // a point of the core brain that shows on screen: outside your brain's outline, inside the box, near (tx, ty)
+    function coreAnchor(tx, ty) {
+      var best = null, bd = 1e9, s = {}, bc = brainScreen();
+      if (!coreCands) {
+        coreCands = [];
+        for (var a = 0; a < 24; a++) for (var yy = 0; yy < 3; yy++) {
+          var c = Math.cos(a / 24 * Math.PI * 2), sn = Math.sin(a / 24 * Math.PI * 2), lv = [0.55, 0.3, 0.0][yy];
+          var lp0 = [c * lerp(0.62, 0.84, yy / 2), lv, sn * lerp(0.78, 0.98, yy / 2)]; geoMain().project(lp0, 3);
+          coreCands.push(coreWorld(lp0));
+        }
+      }
+      for (var ci = 0; ci < coreCands.length; ci++) {
+        proj(coreCands[ci], s);
+        if (s.x < 24 || s.x > W - 24 || s.y < 24 || s.y > H - 24) continue;
+        if (Math.hypot((s.x - bc.x) / bc.rx, (s.y - bc.y) / bc.ry) < 1.15) continue;
+        var d = Math.hypot(s.x - tx, s.y - ty); if (d < bd) { bd = d; best = { x: s.x, y: s.y }; }
+      }
+      return best;
+    }
+    // the ecosystem's parts, labeled once each; the highlighted part's label stands out
+    function drawPartLabels(ctx, now, sil, eas, phone, st0) {
+      var ce = cam.eco, la = ce * st0 * (reduced ? 1 : clamp((now - readyAt - 1400) / 900, 0, 1));
       if (la <= 0.01) return;
-      var inkS = col.ink.s, leaders = [];
+      function w(p) { return hlPart == null ? 1 : hlPart === p ? 1 : 0.32; }
+      var short = phone || W < 640;
+      if (modeName === 'opening') {
+        // the opening labels the two brains only; the agents, the other companies and the open web say what they
+        // are when the pointer is on them
+        var tp = nearestFrontPoint(sil.x - sil.rx * 0.5, sil.y - sil.ry * 0.55) || { x: sil.x - sil.rx * 0.5, y: sil.top };
+        var roomL = sil.left > 190;
+        partLabel(ctx, { key: 'P:you', title: 'Your company brain', color: col.company.css, ax: tp.x, ay: tp.y,
+          lx: roomL ? sil.left - 18 : sil.left + 6, ly: roomL ? sil.top + sil.ry * 0.3 : sil.top - 30, align: roomL ? 'right' : 'left', a: la, dir: [0, -1] });
+        var cq = coreAnchor(sil.x + sil.rx * 0.95, sil.bottom + Math.min(90, (H - sil.bottom) * 0.45));
+        if (cq) {
+          var rightRoom = W - cq.x > 220;
+          partLabel(ctx, { key: 'P:core', title: 'Core brain', tag: '', hollow: true, color: col.core.css, ax: cq.x, ay: cq.y,
+            lx: rightRoom ? cq.x + 22 : cq.x - 22, ly: Math.min(H - 26, cq.y + 16), align: rightRoom ? 'left' : 'right', a: la, dir: [0, 1] });
+        }
+        return;
+      }
+      // the core brain
+      var cb = coreBox(), ca = coreAnchor(cb.x + (cb.right - cb.x) * 0.35, cb.bottom);
+      if (ca) {
+        var below = H - cb.bottom > 64;
+        partLabel(ctx, { key: 'P:core', title: 'Core brain', tag: '', sub: short ? '' : 'The field\'s shared, vetted knowledge.',
+          hollow: true, color: col.core.css, ax: ca.x, ay: ca.y, lx: below ? ca.x + 26 : Math.min(cb.right + 18, W - 150), ly: below ? cb.bottom + 14 : ca.y + 6,
+          align: 'left', a: la * w('core'), hl: hlPart === 'core' });
+      }
+      // your company brain
+      var top = nearestFrontPoint(sil.x - sil.rx * 0.35, sil.y - sil.ry * 0.75) || { x: sil.x, y: sil.top };
+      var leftRoom = sil.left > 190;
+      partLabel(ctx, { key: 'P:you', title: 'Your company brain', sub: short ? '' : 'What your agents worked out. Private.', color: col.company.css,
+        ax: top.x, ay: top.y, lx: leftRoom ? sil.left - 16 : sil.left + 4, ly: leftRoom ? sil.top + sil.ry * 0.35 : sil.top - 44,
+        align: leftRoom ? 'right' : 'left', a: la * w('company'), hl: hlPart === 'company', dir: [0, -1] });
+      // other companies: one label, beside a company it fits next to without covering your brain or the core
+      (function () {
+        var keep = [{ x: sil.left - 3, y: sil.top - 3, w: sil.right - sil.left + 6, h: sil.bottom - sil.top + 6 }, { x: cb.left, y: cb.top, w: cb.right - cb.left, h: cb.bottom - cb.top }];
+        function clear(r) {
+          if (r.x < 6 || r.y < 6 || r.x + r.w > W - 6 || r.y + r.h > H - 6) return false;
+          for (var q = 0; q < keep.length; q++) { var k = keep[q]; if (r.x < k.x + k.w && r.x + r.w > k.x && r.y < k.y + k.h && r.y + r.h > k.y) return false; }
+          return true;
+        }
+        var best = null, so = {};
+        (short ? [1, 0] : [2, 1, 0]).forEach(function (lvl) {
+          var full = lvl === 2;
+          if (best) return;
+          var w0 = full ? 236 : lvl === 1 ? 176 : 122, h0 = full ? 36 : 18;
+          for (var i = 1; i < eco.comps.length; i++) {
+            var o = eco.comps[i]; proj(o.p, so);
+            var rpx = o.s * 0.95 * so.s;
+            if (so.x < 0 || so.x > W || so.y < 0 || so.y > H) continue;
+            if (!clear({ x: so.x - rpx * 0.8, y: so.y - rpx * 0.7, w: rpx * 1.6, h: rpx * 1.4 })) continue;
+            [['r', so.x + rpx + 16, so.y - rpx * 0.6], ['l', so.x - rpx - 16, so.y - rpx * 0.6], ['a', so.x, so.y - rpx - 14 - h0], ['b', so.x, so.y + rpx + 16]].forEach(function (c) {
+              var rect = c[0] === 'r' ? { x: c[1], y: c[2] - 9, w: w0, h: h0 } : c[0] === 'l' ? { x: c[1] - w0, y: c[2] - 9, w: w0, h: h0 } : { x: c[1] - w0 / 2, y: c[2], w: w0, h: h0 };
+              if (!clear(rect)) return;
+              var v = -so.y + rpx * 3 + (c[0] === 'r' ? 20 : c[0] === 'a' ? 10 : 0);
+              if (!best || v > best.v) best = { v: v, x: so.x, y: so.y, r: rpx, at: c[0], lx: c[1], ly: c[2], full: full, lvl: lvl };
+            });
+          }
+        });
+        if (!best) {
+          var w1 = 176, h1 = 18, near = null;
+          var spots = [[12, H * 0.16], [W - 12 - w1, H * 0.16], [12, H * 0.6], [W - 12 - w1, H * 0.6], [W / 2 - w1 / 2, 14]];
+          for (var j = 1; j < eco.comps.length; j++) {
+            var oj = eco.comps[j]; proj(oj.p, so);
+            var rj = oj.s * 0.95 * so.s;
+            if (so.x < 0 || so.x > W || so.y < 0 || so.y > H) continue;
+            if (!clear({ x: so.x - rj * 0.8, y: so.y - rj * 0.7, w: rj * 1.6, h: rj * 1.4 })) continue;
+            for (var k = 0; k < spots.length; k++) {
+              var sp0 = spots[k], rect = { x: sp0[0], y: sp0[1], w: w1, h: h1 };
+              if (!clear(rect)) continue;
+              var ex = sp0[0] < so.x ? sp0[0] + w1 : sp0[0], d = Math.hypot(ex - so.x, sp0[1] + 9 - so.y);
+              if (!near || d < near.d) near = { d: d, x: so.x, y: so.y, r: rj, sx: sp0[0], sy: sp0[1], right: sp0[0] < so.x };
+            }
+          }
+          if (near) partLabel(ctx, { key: 'P:others', title: 'Other companies', tag: '', hollow: true, color: col.ghost.css,
+            ax: near.x + (near.right ? -0.6 : 0.6) * near.r, ay: near.y - 0.3 * near.r, lx: near.right ? near.sx + w1 : near.sx, ly: near.sy + 9,
+            align: near.right ? 'right' : 'left', a: la * (hlPart === 'company' ? 0.45 : w('company')) * othersW(), hl: false, dir: [0, 1] });
+        }
+        if (best) {
+          var at = best.at, side = at === 'r' ? 1 : at === 'l' ? -1 : 0;
+          partLabel(ctx, { key: 'P:others', title: 'Other companies', tag: '', sub: best.full ? 'Each keeps its own private brain.' : '', hollow: true, color: col.ghost.css,
+            ax: side ? best.x + side * 0.7 * best.r : best.x, ay: side ? best.y - 0.2 * best.r : best.y + (at === 'a' ? -0.75 : 0.75) * best.r,
+            lx: best.lx, ly: side ? best.ly : best.ly + 9, align: side > 0 ? 'left' : side < 0 ? 'right' : 'center', above: at === 'a',
+            a: la * (hlPart === 'company' ? 0.45 : w('company')) * othersW(), hl: false, dir: [0, -1] });
+        }
+      })();
+      // your agents: the label stays put above your brain; its line goes to the nearest agent
+      if (eas && eas.length) {
+        // a little above the agents' usual path round the top of your brain, so the words stay clear of them
+        var lx = sil.right + 22, ly = sil.top + sil.ry * 0.2 - (short ? 0 : 26), near = null;
+        eas.forEach(function (st) { if (st.sx == null) return; var d = Math.hypot(st.sx - lx, st.sy - ly); if (!near || d < near.d) near = { d: d, x: st.sx, y: st.sy }; });
+        if (near) partLabel(ctx, { key: 'P:agents', title: 'Your agents', sub: short ? '' : 'Ask the brain first. Go out only for what is missing.', color: col.agents.css,
+          ax: near.x + 10, ay: near.y, lx: lx, ly: ly, align: 'left', a: la * w('agents'), hl: hlPart === 'agents', dir: [0, -1] });
+      }
+      // the open web: the far field, upper right
+      var wc = null, bv = -1e9, ws = {};
+      for (var c = 0; c < web.centers.length; c++) {
+        var wp = webWorld(c); if (!webShows(wp)) continue;
+        proj(wp, ws); if (ws.x < 30 || ws.x > W * 0.34 || ws.y < H * 0.7 || ws.y > H - 40) continue;
+        var vv = -Math.hypot(ws.x - W * 0.08, ws.y - H * 0.8); if (vv > bv) { bv = vv; wc = { x: ws.x, y: ws.y }; }
+      }
+      if (wc) {
+        // beside its sites, on the side away from the core brain when the text would run into it
+        var webW = short ? 96 : 236, rx0 = wc.x + 18, ry0 = wc.y - 16;
+        var intoCore = rx0 < cb.right && rx0 + webW > cb.left && ry0 < cb.bottom && ry0 + 40 > cb.top;
+        var flipWeb = intoCore && wc.x - 18 - webW > 6;
+        partLabel(ctx, { key: 'P:web', title: 'Open web', sub: short ? '' : 'Made for people. Every trip costs time and money.', color: col.trip.css,
+          ax: wc.x, ay: wc.y, lx: flipWeb ? wc.x - 18 : wc.x + 18, ly: wc.y - 4, align: flipWeb ? 'right' : 'left', a: la * w('web'), hl: hlPart === 'web', dir: [0, 1] });
+      }
+    }
+    // the company view's leaders: your brain, the core brain under it, the open web
+    function drawLeaders(ctx, now, sil, phone) {
+      var la = heroAmt * (1 - cam.eco) * settled(now) * (reduced ? 1 : clamp((now - readyAt - 1500) / 900, 0, 1));
+      if (la <= 0.01) return;
+      function w(p) { return hlPart == null ? 1 : hlPart === p ? 1 : 0.32; }
       var top = nearestFrontPoint(sil.x - sil.rx * 0.55, sil.y - sil.ry * 0.7);
-      if (top) leaders.push({ key: 'L:brain', text: 'Company brain', ax: top.x, ay: top.y, d: [-0.8, -0.6], cls: 'ld lead' });
-      var cc = proj(toWorld([0, 0.02, -0.06]), {});
-      leaders.push({ key: 'L:core', text: 'Core brain · off in this demo', ax: cc.x, ay: cc.y, d: [-0.35, 1], cls: 'ld off' });
+      if (top) {
+        var e = edgeOf(sil, -0.8, -0.6, 22);
+        partLabel(ctx, { key: 'L:brain', title: 'Your company brain', tag: '', sub: phone ? '' : 'What your agents worked out.', color: col.company.css, ax: top.x, ay: top.y,
+          lx: e.x - 14, ly: e.y - 4, align: 'right', a: la * w('company'), dir: [0, -1] });
+      }
+      var ca = coreAnchor(sil.x - sil.rx * 0.2, H - 40);
+      if (ca) partLabel(ctx, { key: 'L:core', title: 'Core brain', tag: '', sub: phone ? '' : 'The field\'s shared, vetted knowledge.', hollow: true,
+        color: col.core.css, ax: ca.x, ay: ca.y, lx: ca.x - 30, ly: Math.min(H - 40, ca.y + 14), align: 'right', a: la * w('core'), dir: [0, 1] });
       if (!phone) {
         var wc = webLeaderClump();
-        if (wc) leaders.push({ key: 'L:web', text: trips ? 'Open web · ' + plural(trips.with + trips.without, 'trip') : 'Open web', ax: wc.x, ay: wc.y, free: true, cls: 'ld' });
+        if (wc) partLabel(ctx, { key: 'L:web', title: trips ? 'Open web · ' + plural(trips.with + trips.without, 'trip') : 'Open web', color: col.trip.css,
+          ax: wc.x, ay: wc.y, lx: wc.x + 18, ly: wc.y - 22, align: 'left', a: la * w('web'), dir: [0, -1] });
       }
-      leaders.forEach(function (L) {
-        var ex, ey, side;
-        if (L.free) { ex = L.ax + 16; ey = L.ay - 16; side = 1; }
-        else { var e = edgeOf(sil, L.d[0], L.d[1], 22); ex = e.x; ey = e.y; side = L.d[0] > 0 ? 1 : -1; }
-        var tx = ex + side * 14;
-        var r = label(L.key, L.text, side > 0 ? tx + 6 : tx - 6, ey, la, L.cls, side > 0 ? 'left' : 'right', { dir: [0, L.d ? Math.sign(L.d[1]) || 1 : -1] });
-        if (!r) return;
-        // the line ends at the label's near edge, never through its text
-        var endX = side > 0 ? r.x - 5 : r.x + r.w + 5, endY = r.y + r.h / 2;
-        ctx.lineWidth = 1; ctx.strokeStyle = inkS(0.38 * la);
-        ctx.beginPath(); ctx.moveTo(L.ax, L.ay); ctx.lineTo(ex, endY); ctx.lineTo(endX, endY); ctx.stroke();
-        ctx.fillStyle = inkS(0.9 * la); ctx.beginPath(); ctx.arc(L.ax, L.ay, 1.8, 0, Math.PI * 2); ctx.fill();
-      });
     }
     function drawStateLabels(ctx, now, F, sil, intro) {
       if (!reg || !states.length) return;
@@ -2486,7 +3433,7 @@
     function webLeaderClump() {
       var best = null, bv = -1e9, s = {};
       for (var i = 0; i < web.centers.length; i++) {
-        var w = webWorld(i); if (vdot(vnorm(w), vnorm(basis.pos)) > 0.05) continue;
+        var w = webWorld(i); if (webFacing(w) > 0.05) continue;
         proj(w, s); if (s.x < W * 0.55 || s.x > W * 0.9 || s.y < H * 0.08 || s.y > H * 0.45) continue;
         var v = s.x - s.y * 0.8; if (v > bv) { bv = v; best = { x: s.x, y: s.y }; }
       }
@@ -2521,9 +3468,20 @@
       var R = touch ? 22 : 14, best = null, bd = R * R;
       pickCache.forEach(function (p) { var d = (p.x - x) * (p.x - x) + (p.y - y) * (p.y - y); if (d < bd && (!best || !(p.extra && best.kind === 'agent'))) { bd = d; best = p; } });
       if (best) return { kind: best.kind, id: best.id, x: best.x, y: best.y };
-      var ctr = proj([0, TARGET_Y, 0], {});
-      var coreR = 0.55 * 0.9 * basis.k / cam.dist;
-      if ((modeName === 'hero' || modeName === 'rest') && Math.hypot(x - ctr.x, y - ctr.y) < coreR * 0.5) return { kind: 'core', id: 'core', x: ctr.x, y: ctr.y };
+      var ctr = proj([0, TARGET_Y, 0], {}), bc = brainScreen(), inBrain = Math.hypot((x - bc.x) / bc.rx, (y - bc.y) / bc.ry) < 1;
+      // the other companies (ecosystem only)
+      if (eco && cam.eco > 0.5 && !inBrain) {
+        var so = {};
+        for (var oi = 1; oi < eco.comps.length; oi++) {
+          var oc = eco.comps[oi]; proj(oc.p, so);
+          if (Math.hypot(x - so.x, y - so.y) < Math.max(14, oc.s * 0.95 * so.s)) return { kind: 'company', id: 'other', x: so.x, y: so.y };
+        }
+      }
+      // the core brain: inside its outline on screen, outside your company brain's
+      if (eco && !inBrain) {
+        var cb = coreBox(), cx = (x - cb.x) / Math.max(8, (cb.right - cb.left) / 2), cy = (y - cb.y) / Math.max(8, (cb.bottom - cb.top) / 2);
+        if (cx * cx + cy * cy < 0.85 && x > 0 && y > 0 && x < W && y < H) return { kind: 'core', id: 'core', x: x, y: y };
+      }
       // nearest front-facing cortex point within 10 px
       var P = cloud.pos, Nn = cloud.nrm, s = {}, bi = -1, bdd = 100, step = Math.max(1, Math.floor(cloud.n / 6000)), anyNear = false;
       for (var i = 0; i < cloud.n; i += step) {
@@ -2537,7 +3495,7 @@
       if (bi >= 0 && reg && cloud.part[bi] === 0 && reg.region[bi] >= 0) return { kind: 'state', id: states[reg.region[bi]].id, x: x, y: y };
       if (bi >= 0 || anyNear) return null;
       var dc = Math.hypot(x - ctr.x, y - ctr.y);
-      if (dc > basis.rr * 0.82) return { kind: 'web', id: 'web', x: x, y: y };
+      if (cam.eco > 0.5 || dc > basis.rr * 0.82) return { kind: 'web', id: 'web', x: x, y: y };
       return null;
     }
     function sameItem(a, b) { return a && b && a.kind === b.kind && a.id === b.id; }
@@ -2552,39 +3510,93 @@
         root.style.cursor = it ? 'pointer' : 'grab';
       }
     }
+    // facts on file for a state's region right now (what the viewer sees lit)
+    function stateCount(i) { var n = 0; facts.forEach(function (f) { if (f.region === i && i >= 0 && visible[f.id]) n++; }); return n; }
+    function stateLabelOf(i) { return states[i] ? (states[i].label || stateName(states[i].id)) : ''; }
+    // the states the keyboard goes through: those with a region, most facts first
+    function keyStates() {
+      if (!reg) return [];
+      var list = [];
+      states.forEach(function (s, i) { if (!s.ghost && reg.info[i] && reg.info[i].count) list.push({ id: s.id, n: stateCount(i), i: i }); });
+      list.sort(function (a, b) { return b.n - a.n || a.i - b.i; });
+      return list.map(function (x) { return x.id; });
+    }
+    // a point of a state's region on screen, facing the viewer, near the middle of what shows of it and clear of
+    // the facts' discs (so pointing there finds the state, not a fact)
+    function regionAnchor(i) {
+      var info = reg && reg.info[i]; if (!info || !info.count || !cloud) return null;
+      var P = cloud.pos, Nn = cloud.nrm, pts = info.pts, step = Math.max(1, Math.floor(pts.length / 320)), s = {}, front = [], sx = 0, sy = 0;
+      var deep = 0.35 * (info.maxD || 0);
+      for (var q = 0; q < pts.length; q += step) {
+        var j = pts[q], lp = [P[j * 3], P[j * 3 + 1], P[j * 3 + 2]];
+        if (facingOf(lp, [Nn[j * 3], Nn[j * 3 + 1], Nn[j * 3 + 2]]) < 0.3) continue;
+        proj(toWorld(lp), s); if (s.x < 12 || s.y < 12 || s.x > W - 12 || s.y > H - 12) continue;
+        // well inside the region, away from its borders, so the point under it is this state's
+        front.push([s.x, s.y, reg.dB[j] > deep]); sx += s.x; sy += s.y;
+      }
+      if (!front.length) { var c = proj(toWorld(info.mean || info.c), {}); return { x: c.x, y: c.y, front: false, share: 0 }; }
+      sx /= front.length; sy /= front.length;
+      var discs = []; facts.forEach(function (f) { if (f.p && visible[f.id]) { var fs = proj(toWorld(f.p), {}); discs.push([fs.x, fs.y]); } });
+      var best = null, bd = 1e18;
+      [true, false].forEach(function (inner) {
+        if (best) return;
+        front.forEach(function (p) {
+          if (inner && !p[2]) return;
+          for (var k = 0; k < discs.length; k++) if (Math.hypot(p[0] - discs[k][0], p[1] - discs[k][1]) < 18) return;
+          var d = (p[0] - sx) * (p[0] - sx) + (p[1] - sy) * (p[1] - sy); if (d < bd) { bd = d; best = p; }
+        });
+      });
+      if (!best) best = front[0];
+      return { x: best[0], y: best[1], front: true, share: front.length / Math.ceil(pts.length / step) };
+    }
+    // a state pointed at from outside (or with the arrow keys): it lights, the turn holds, and it faces the viewer
+    function pointAt(id, opt) {
+      opt = opt || {};
+      var i = id == null ? -1 : stateIndex(id);
+      pointed = i >= 0 ? id : null;
+      if (i >= 0 && opt.turn !== false && modeName !== 'ecosystem' && reg && reg.info[i]) spinToFace(reg.info[i].mean || reg.info[i].c, reduced ? 0 : 600);
+      if (opt.card) { var a = i >= 0 ? regionAnchor(i) : null; showCard(i >= 0 ? { kind: 'state', id: id, x: a ? a.x : W / 2, y: a ? a.y : H / 2, track: true } : null); }
+      else if (cardItem && cardItem.track) showCard(null);
+      if (opt.emit) emit('point', i >= 0 ? { id: id, label: stateLabelOf(i), facts: stateCount(i) } : null);
+    }
     function cardHtml(it) {
       if (it.kind === 'fact') {
         var f = factById[it.id]; if (!f) return null;
-        var src = f.source || {}, url = /^https?:\/\//i.test(src.url || '') ? src.url : null;
+        var src = f.source || {};
         var st = states[f.region] ? states[f.region].label : f.stateId;
-        return '<div class="k">' + esc(st) + ' fact</div><div class="t">' + esc(f.topic || 'Fact') + '</div>' +
+        card.style.setProperty('--sq', 'var(--hb-st-' + f.region + ')');
+        return '<div class="t"><i class="sq"></i>' + esc(st) + ' · ' + esc(lowerFirst(f.topic || 'fact')) + '</div>' +
           (f.claim ? '<div class="c">' + esc(f.claim) + '</div>' : '') +
-          '<div>' + (url ? '<a href="' + esc(url) + '" target="_blank" rel="noopener noreferrer">' + esc(src.domain || src.title || url) + '</a>' : '<span class="m">' + esc(src.domain || (src.kind === 'model' ? 'Written by the model' : 'No source')) + '</span>') + '</div>' +
-          '<div class="m">' + (f.learnedAtStep ? 'Learned on question ' + esc(f.learnedAtStep) : 'On file from the start') + '</div>' +
-          '<div class="n">' + esc(notice) + '</div>';
+          '<div class="m">' + esc(src.domain || (src.kind === 'model' ? 'Written by the model' : 'No source')) + (listeners.pick.length ? ' · click for all ' + esc(st) + ' facts' : '') + '</div>';
       }
       if (it.kind === 'state') {
-        var i = stateIndex(it.id), lab = states[i] ? (states[i].label || states[i].id) : it.id, n = 0;
-        facts.forEach(function (f) { if (f.region === i && visible[f.id]) n++; });
-        return '<div class="k">State</div><div class="t">' + esc(lab) + '</div><div>' + n + ' fact' + (n === 1 ? '' : 's') + ' on file</div>' +
-          '<div class="m">Questions about ' + esc(lab) + ' only use ' + esc(lab) + ' facts.</div>';
+        var i = stateIndex(it.id), lab = stateLabelOf(i) || it.id, n = stateCount(i);
+        card.style.setProperty('--sq', 'var(--hb-st-' + i + ')');
+        return '<div class="t"><i class="sq"></i>' + esc(lab) + ' · ' + n + ' fact' + (n === 1 ? '' : 's') + ' on file</div>' +
+          (listeners.pick.length && n ? '<div class="m">' + (pointer.type === 'mouse' || it.track ? 'Click to see them' : 'Tap to see them') + '</div>' : '');
       }
-      if (it.kind === 'agent') return it.id === 'without' ? '<div class="t">Agent without Habitat</div><div>Researches every question on the web.</div>' : '<div class="t">Agent on Habitat</div><div>Asks the brain first.</div>';
-      if (it.kind === 'web') return '<div class="t">Open web</div><div>Every trip here costs time and money.</div>';
-      if (it.kind === 'core') return '<div class="t">Core brain</div><div>Shared knowledge of the whole field.</div><div class="m">Off in this demo.</div>';
+      if (it.kind === 'agent') return it.id === 'without' ? '<div class="t">Agent without Habitat</div><div>Researches every question on the web.</div>' : '<div class="t">Agent on Habitat</div><div>Asks your company brain first. Goes to the web only for what is missing.</div>';
+      if (it.kind === 'web') return '<div class="t">Open web</div><div>Made for people. Every trip here costs time and money.</div>';
+      if (it.kind === 'core') return '<div class="t">Core brain</div><div>The field\'s shared, vetted knowledge. For insurance: the claims rules of every state, under every company brain on Habitat.</div>';
+      if (it.kind === 'company') return '<div class="t">Other companies</div><div>Each company keeps its own private brain, on the same core.</div>';
       return null;
     }
     function showCard(it) {
       if (!cardsOn) return;
       cardItem = it;
       var html = it && cardHtml(it);
-      if (!html) { card.style.display = 'none'; return; }
-      card.innerHTML = html; card.style.display = 'block';
+      if (!html) { card.style.display = 'none'; cardItem = null; return; }
+      if (card.innerHTML !== html) card.innerHTML = html;
+      card.style.display = 'block';
+      placeCard(it.x, it.y);
+    }
+    function placeCard(px, py) {
       var cw = card.offsetWidth, ch = card.offsetHeight;
-      var x = it.x + 16, y = it.y - ch / 2;
-      if (x + cw > W - 8) x = it.x - 16 - cw;
+      var x = px + 16, y = py - ch / 2;
+      if (x + cw > W - 8) x = px - 16 - cw;
       x = clamp(x, 8, Math.max(8, W - cw - 8)); y = clamp(y, 8, Math.max(8, H - ch - 8));
-      card.style.transform = 'translate(' + Math.round(x) + 'px,' + Math.round(y) + 'px)';
+      var tf = 'translate(' + Math.round(x) + 'px,' + Math.round(y) + 'px)';
+      if (card.style.transform !== tf) card.style.transform = tf;
     }
 
     // ---------------- input
@@ -2599,12 +3611,17 @@
     function onMove(e) {
       var p = localXY(e);
       pointer.x = p.x; pointer.y = p.y; pointer.inside = true; pointer.moved = true; pointer.type = e.pointerType || 'mouse';
-      if (!hintShown && pointer.type === 'mouse' && ready) { hintShown = true; hintUntil = nowFn() + 2800; }
+      if (!att.ext) { att.on = true; att.x = p.x; att.y = p.y; }
       if (!drag || drag.id !== e.pointerId) return;
       var dx = p.x - drag.x, dy = p.y - drag.y;
       if (Math.hypot(p.x - drag.sx, p.y - drag.sy) > 4) drag.moved = true;
-      spin += dx * 0.008;
-      if (drag.type !== 'touch') pitchOff = clamp(pitchOff + dy * 0.005, -35 * DEG - cam.pitch, 35 * DEG - cam.pitch);
+      if (modeName === 'ecosystem') {
+        ecoYaw = clamp(ecoYaw + dx * 0.004, -0.5, 0.5);
+        if (drag.type !== 'touch') pitchOff = clamp(pitchOff + dy * 0.003, -8 * DEG, 16 * DEG);
+      } else {
+        spin += dx * 0.008;
+        if (drag.type !== 'touch') pitchOff = clamp(pitchOff + dy * 0.005, -35 * DEG - cam.pitch, 35 * DEG - cam.pitch);
+      }
       drag.x = p.x; drag.y = p.y; lastInteract = nowFn();
       var now = nowFn(); drag.hist.push([now, p.x, p.y]);
       while (drag.hist.length > 2 && now - drag.hist[0][0] > 80) drag.hist.shift();
@@ -2613,22 +3630,37 @@
     function onUp(e) {
       if (!drag || drag.id !== e.pointerId) return;
       var d = drag; drag = null; lastInteract = nowFn();
-      var h = d.hist; if (h.length > 1) { var a = h[0], b = h[h.length - 1], dt = b[0] - a[0]; if (dt > 0) spinVel = (b[1] - a[1]) * 0.008 / dt; }
+      var h = d.hist; if (h.length > 1) { var a = h[0], b = h[h.length - 1], dt = b[0] - a[0]; if (dt > 0) { if (modeName === 'ecosystem') ecoVel = (b[1] - a[1]) * 0.004 / dt; else spinVel = (b[1] - a[1]) * 0.008 / dt; } }
       if (!d.moved) {
         var p = localXY(e), it = pickAt(p.x, p.y, d.type === 'touch');
         if (it) emit('pick', { kind: it.kind, id: it.id });
-        if (d.type === 'touch' || d.type === 'pen') { if (sameItem(it, cardItem)) showCard(null); else showCard(it); }
+        // a state or a fact opens the page's list of that state's facts, when the page listens: no card on top of it
+        if (it && (it.kind === 'state' || it.kind === 'fact') && listeners.pick.length) showCard(null);
+        else if (d.type === 'touch' || d.type === 'pen') { if (sameItem(it, cardItem)) showCard(null); else showCard(it); }
         else showCard(it);
       }
     }
     function onCancel(e) { if (drag && drag.id === e.pointerId) drag = null; }
-    function onLeave() { pointer.inside = false; if (hoverItem) { hoverItem = null; emit('hover', null); } if (pointer.type === 'mouse') showCard(null); }
+    function onLeave() { pointer.inside = false; if (!att.ext) att.on = false; if (hoverItem) { hoverItem = null; emit('hover', null); } if (pointer.type === 'mouse' && !(cardItem && cardItem.track)) showCard(null); }
     function onKey(e) {
       if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
         e.preventDefault(); lastInteract = nowFn();
         var d = (e.key === 'ArrowLeft' ? -15 : 15) * DEG;
-        spinTween = { from: spin, to: spin + d, t0: nowFn(), dur: reduced ? 1 : 300 };
-      } else if (e.key === 'Escape') { showCard(null); container.blur(); }
+        if (modeName === 'ecosystem') { ecoYaw = clamp(ecoYaw + d * 0.6, -0.5, 0.5); ecoVel = 0; }
+        else spinTween = { from: spin, to: spin + d, t0: nowFn(), dur: reduced ? 1 : 300 };
+      } else if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
+        // go through the states, most facts first; each one lights, turns to face the viewer and says its count
+        var list = keyStates(); if (!list.length) return;
+        e.preventDefault(); lastInteract = nowFn();
+        var at = list.indexOf(pointed), dn = e.key === 'ArrowDown';
+        pointAt(list[at < 0 ? (dn ? 0 : list.length - 1) : (at + (dn ? 1 : -1) + list.length) % list.length], { card: true, emit: true });
+      } else if (e.key === 'Enter' && pointed != null) {
+        e.preventDefault();
+        emit('pick', { kind: 'state', id: pointed, via: 'key' });
+        if (listeners.pick.length) showCard(null);
+      } else if (e.key === 'Escape') {
+        if (pointed != null || cardItem) { pointAt(null, { emit: true }); showCard(null); }
+      }
     }
     ov.addEventListener('pointerdown', onDown);
     ov.addEventListener('pointermove', onMove);
@@ -2656,19 +3688,6 @@
 
     // ---------------- boot
     var genTimer = 0;
-    var core = null;
-    // the core brain: a separate inner body, drawn as every other latitude ring only (a powered-down look),
-    // with a brighter equator band of 120 points that turns slowly against the brain
-    function makeCore() {
-      var pos = [], band = [], cy = 0.02, rx = 0.34, ry = 0.29, rz = 0.42, rows = 20, k;
-      for (var j = 2; j < rows - 1; j += 2) {
-        if (j === rows / 2) continue;
-        var th = j / rows * Math.PI, y = Math.cos(th), r = Math.sin(th), n = Math.max(10, Math.round(r * 96));
-        for (k = 0; k < n; k++) { var a = k / n * Math.PI * 2 + j * 0.37; pos.push(Math.cos(a) * r * rx, cy + y * ry, Math.sin(a) * r * rz); band.push(0); }
-      }
-      for (k = 0; k < 120; k++) { var b = k / 120 * Math.PI * 2; pos.push(Math.cos(b) * rx * 1.04, cy, Math.sin(b) * rz * 1.04); band.push(1); }
-      return { pos: new Float32Array(pos), band: new Float32Array(band) };
-    }
     function measure(cl) {
       var P = cl.pos, y0 = 1e9, y1 = -1e9, z0 = 1e9, z1 = -1e9, x1 = 0;
       for (var i = 0; i < cl.n; i++) {
@@ -2719,10 +3738,10 @@
         genTimer = setTimeout(function () {
           // generation is slow: start over with the light canvas version
           took2D = true; kind = 'canvas2d'; tierName = 'c2d'; tier = TIERS.c2d;
-          buildAsync({ n: TIERS.c2d.cortex, core: TIERS.c2d.core }, true).then(function (cl) { finishBoot(cl, TIERS.c2d.web); });
+          buildAsync({ n: TIERS.c2d.cortex, core: TIERS.c2d.core, coreLv: 14 }, true).then(function (cl) { finishBoot(cl, TIERS.c2d.web); });
         }, options._genTimeout || 4000);
       }
-      buildAsync({ n: count, core: coreCount }, !!options._syncGen).then(function (cl) {
+      buildAsync({ n: count, core: coreCount, coreLv: tierName === 'c2d' ? 14 : tierName === 'low' ? 20 : 26 }, !!options._syncGen).then(function (cl) {
         clearTimeout(genTimer);
         if (took2D || destroyed) return;
         void started;
@@ -2734,15 +3753,16 @@
       cloud = cl;
       web = geoMain().web(webCount);
       knn = buildKnn(cloud);
-      core = makeCore();
       measure(cloud);
       setupDocks();
+      setupEco();
+      buildSurfGrid();
       if (kind === 'webgl') {
         try { initGL(); } catch (e) { if (window.console) console.warn('HabitatBrain: WebGL failed, using the 2D version', e && e.message); disposeGL(); kind = 'canvas2d'; tierName = 'c2d'; }
       }
       if (kind === 'canvas2d') {
         if (gl) disposeGL();
-        var fresh = document.createElement('canvas'); fresh.className = 'hb-gl'; root.replaceChild(fresh, glCanvas); glCanvas = fresh;
+        var fresh = document.createElement('canvas'); fresh.className = 'hb-gl'; place(fresh, { width: '100%', height: '100%', display: 'block' }); root.replaceChild(fresh, glCanvas); glCanvas = fresh;
         init2D();
       }
       rebuildRegions();
@@ -2781,7 +3801,7 @@
         var next = {}; (ids || []).forEach(function (id) { next[id] = true; });
         // going back (a restart or a jump to an earlier step) clears what the run had left drawn
         var back = Object.keys(visible).some(function (id) { return visible[id] && !next[id]; });
-        if (back) { marks = { walls: {}, sites: {} }; facts.forEach(function (f) { f.uses = 0; f.landedAt = null; }); regionGlow = {}; }
+        if (back) { marks = { walls: {}, sites: {} }; facts.forEach(function (f) { f.uses = 0; f.landedAt = null; }); regionGlow = {}; refusedUntil = {}; firstSeen = {}; readUntil = 0; heldSpin = null; }
         visible = next;
         updateSharpTargets(true); updateAria();
       },
@@ -2801,11 +3821,37 @@
       },
       focusFact: function (id) { focusFactId = id == null ? null : id; },
       focusAgent: function (id) { focusAgentId = id === 'with' || id === 'without' ? id : null; },
+      // 1.3.0: the states as the viewer sees them: [{ id, label, facts, tint }], facts = what is on file and lit now,
+      // tint = the region's color ('rgb(r,g,b)')
+      states: function () {
+        return states.filter(function (s) { return !s.ghost; }).map(function (s) {
+          var i = stateIndex(s.id), t = tints[i];
+          return { id: s.id, label: stateLabelOf(i), facts: stateCount(i), tint: t ? 'rgb(' + Math.round(t[0] * 255) + ',' + Math.round(t[1] * 255) + ',' + Math.round(t[2] * 255) + ')' : null };
+        });
+      },
+      // 1.3.0: where a state's region shows in the box right now, { x, y, front } in px from its top left, or null
+      stateAnchor: function (id) { var i = stateIndex(id); return i >= 0 ? regionAnchor(i) : null; },
+      // 1.3.0: light one state from outside (a list, an open panel) and hold the turn; null lets go.
+      // opt: { turn: false } keeps the brain where it is, { card: true } shows "Texas · 7 facts on file" beside it
+      pointState: function (id, opt) { pointAt(id == null ? null : id, opt || {}); },
+      // 1.3.0: areas the page keeps for its own words over the brain, [{ x, y, w, h }] in px from the box's top left
+      keepClear: function (list) { clearRects = (list || []).filter(function (r) { return r && r.w > 0 && r.h > 0; }).map(function (r) { return { x: +r.x, y: +r.y, w: +r.w, h: +r.h }; }); },
       setMode: function (m) {
         if (!MODES[m] || m === modeName) return;
         if (m !== 'hero') stopAmbient();
-        modeName = m; pitchOff = 0; setCamTarget(m, false);
+        ecoYaw = Math.atan2(Math.sin(ecoYaw), Math.cos(ecoYaw)); ecoVel = 0;
+        if (m !== 'ecosystem') ecoYaw = 0;
+        if (!ready) { modeName = m; heroAmt = m === 'hero' ? 1 : 0; return; }
+        prevMode = modeName; modeName = m; modeT0 = nowFn(); pitchOff = 0; setCamTarget(m, false); updateAria();
         if (m === 'ask' && focusRegion >= 0 && reg && reg.info[focusRegion]) spinToFace(reg.info[focusRegion].mean || reg.info[focusRegion].c, 900);
+      },
+      // make one part of the place stand out: 'agents' | 'company' | 'core' | 'web', or null for none
+      highlight: function (part) {
+        var p = PARTS.indexOf(part) >= 0 ? part : null;
+        if (p === hlPart) return;
+        hlFrom = { w: Object.assign({}, hlW), b: Object.assign({}, hlB) };
+        hlPart = p; hlT0 = nowFn();
+        updateAria();
       },
       on: function (name, fn) {
         if (!listeners[name] || typeof fn !== 'function') return function () { };
@@ -2813,6 +3859,12 @@
         return function () { var i = listeners[name].indexOf(fn); if (i >= 0) listeners[name].splice(i, 1); };
       },
       resize: resize,
+      // 1.4.0: the viewer's pointer, in px from the box's top left (outside the box too), so the opening can lean
+      // toward it and light the points under it; null lets go. Only the opening uses it.
+      attend: function (x, y) {
+        if (x == null || y == null || !isFinite(x) || !isFinite(y)) { att.ext = false; att.on = false; return; }
+        att.ext = true; att.on = true; att.x = +x; att.y = +y; pointer.type = 'mouse';
+      },
       pause: function () { userPaused = true; pauseChanged(); },
       resume: function () { userPaused = false; pauseChanged(); },
       destroy: function () {
@@ -2829,7 +3881,7 @@
         if (io) io.disconnect();
         disposeGL();
         if (root.parentNode) root.parentNode.removeChild(root);
-        listeners = { pick: [], hover: [] };
+        listeners = { pick: [], hover: [], point: [] };
       },
       _debug: {
         ready: readyP,
@@ -2845,7 +3897,29 @@
         get fps() { return frameTimes.length ? Math.round(1000 / (frameTimes.reduce(function (a, b) { return a + b; }, 0) / frameTimes.length)) : null; },
         setSpin: function (deg) { spin = deg * DEG; spinTween = null; spinVel = 0; },
         setPitch: function (deg) { pitchOff = deg * DEG - cam.pitch; },
+        setOrbit: function (deg) { ecoYaw = deg * DEG; ecoVel = 0; },
         get mode() { return modeName; },
+        // the labels on screen now: key, text, opacity and position
+        get labels() {
+          return Object.keys(labelPool).filter(function (k) { return labelPool[k].op && labelPool[k].op !== '0.00'; }).map(function (k) {
+            var L = labelPool[k]; return { key: k, text: L.el.textContent, op: +L.op, at: L.tx, w: L.w, h: L.h };
+          });
+        },
+        get screen() {
+          if (!eco) return null; var s0 = {};
+          return { sil: silNow, core: coreBox(), comps: eco.comps.map(function (o) { proj(o.p, s0); return { x: Math.round(s0.x), y: Math.round(s0.y), r: Math.round(o.s * 0.95 * s0.s) }; }) };
+        },
+        get timing() { return { logic: +timing.logic.toFixed(2), render: +timing.render.toFixed(2), overlay: +timing.overlay.toFixed(2), frames: timing.frames }; },
+        get eco() { return +cam.eco.toFixed(3); },
+        get highlight() { return { part: hlPart, w: Object.assign({}, hlW), b: Object.assign({}, hlB) }; },
+        // points drawn per layer right now (your brain, the core, other companies, the open web)
+        get layers() {
+          var you = gl ? (gl.geo.drawRange.count === Infinity ? cloud.n : Math.min(cloud.n, gl.geo.drawRange.count)) : c2 ? Math.round(c2.n * lerp(1, 0.7, cam.eco * (1 - cam.you))) : 0;
+          var core = cloud ? (gl ? cloud.cc.lev.length : (c2 ? c2.coreIdx.length : 0)) : 0;
+          var oth = gl ? (gl.opts.visible ? gl.oM * (eco.comps.length - 1) : 0) : (c2 && cam.eco > 0.01 ? c2.no * (eco.comps.length - 1) : 0);
+          var webN = web ? (gl ? (gl.webG.visible ? web.pos.length / 3 : 0) : (c2 ? c2.nw : 0)) : 0;
+          return { you: you, core: core, others: oth, web: webN, total: you + core + oth + webN };
+        },
         frame: function () { frame(); },
         probe: function () {
           var F = frameFx || {}; var out = { paths: [], marks: Object.keys(marks.walls).map(function (k) { var m = marks.walls[k]; return k + "x" + m.count + "@" + m.X.map(function (v) { return v.toFixed(2); }).join(","); }) };
@@ -2867,5 +3941,5 @@
     return api;
   }
 
-  window.HabitatBrain = { create: create, version: '1.1.0', _geo: Geo, _dev: { assignRegions: assignRegions, buildKnn: buildKnn, carveGhost: carveGhost } };
+  window.HabitatBrain = { create: create, version: '1.4.0', modes: Object.keys(MODES), parts: PARTS.slice(), _geo: Geo, _dev: { assignRegions: assignRegions, buildKnn: buildKnn, carveGhost: carveGhost } };
 })();

@@ -1,39 +1,51 @@
-// Habitat demo page (v3). Reads data/index.json and the runs it lists
-// (demo/CONTRACT.md), then builds every screen from them: the opening, the
-// run dashboard, ask the brain, the results and where this goes. The
-// centerpiece is window.HabitatBrain (brain3d.js); one instance moves
-// between the opening, the run and the ask screens.
-import { $, el, reducedMotion, createAnnouncer } from './js/dom.js';
+// Habitat demo page (v4). Reads data/index.json and the runs it lists
+// (demo/CONTRACT.md) and builds the page around them: the opening, the short
+// sections (the problem, how it works, why it matters, why insurance), and the
+// demo in four steps: choose how to run (live on your key, or a recorded run),
+// watch the agents, see the results, ask the brain yourself. The centerpiece
+// is window.HabitatBrain (brain3d.js); one instance moves between the opening,
+// how it works, the run and ask the brain.
+//
+// Query parameters, for stills and checks: ?step=1..4 opens a step of the demo;
+// with ?step=2, ?at=<question> holds the recorded run at the moment that
+// question lands for With Habitat (?at=4 is the wrong-state moment on day one)
+// or ?at=end, ?day=2 picks day two, ?play=1 plays; ?step=4&ask=<text> asks the
+// brain; ?how=<1..5> picks a step of how it works; ?screen=<section id> scrolls
+// there and ?solo=1 shows only that section. On localhost only, ?api= with a
+// 127.0.0.1 address sends live mode to a local stub API (lib/live.js, demo/LIVE.md).
+import { $, reducedMotion, createAnnouncer } from './js/dom.js';
 import { prepare, problems } from './js/model.js';
-import { dateLong } from './js/format.js';
-import { createCenterpiece } from './js/centerpiece.js';
+import { createCenterpiece, createStateMap } from './js/centerpiece.js';
+import { fillHeroProof } from './js/hero.js';
+import { createHeroAsk, followPointer } from './js/hero-ask.js';
 import { createDash } from './js/dash.js';
 import { createAsk } from './js/ask.js';
-import { renderResults, renderNext } from './js/results.js';
-import { visibleFactIds } from './js/narrate.js';
+import { createResults, renderReal } from './js/results.js';
+import { createLiveMode, fillRecordedOption } from './js/livemode.js';
+import { initStory } from './js/story.js';
+import { visibleFactIds, isCarried } from './js/narrate.js';
 
 const params = new URLSearchParams(location.search);
+const reduced = reducedMotion();
 const announce = createAnnouncer($('announce'));
 const body = document.body;
 
-// ---- the centerpiece ---------------------------------------------------------------
+// ---- the centerpiece ------------------------------------------------------------------
 const center = createCenterpiece({
-  slots: { open: $('slot-open'), run: $('slot-run'), ask: $('slot-ask'), next: $('slot-next') },
-  reducedMotion: reducedMotion(),
+  slots: { hero: $('slot-hero'), how: $('slot-how'), run: $('slot-run'), ask: $('slot-ask') },
+  reducedMotion: reduced,
 });
 
-let models = [];        // one per day, in index order
-let day = 0;
-let dash = null;
-let ask = null;
+let recorded = [];   // [{ model, label }]: day one, then day two
+let liveDays = [];   // the visitor's own live runs, the same shape
+let step = 1;
 
-// ---- loading -----------------------------------------------------------------------
+// ---- loading ------------------------------------------------------------------------
 async function getJson(url) {
   const r = await fetch(url, { cache: 'no-store' });
   if (!r.ok) throw new Error('HTTP ' + r.status + ' for ' + url);
   return r.json();
 }
-
 async function loadRuns() {
   const index = await getJson('data/index.json');
   const entries = (index.runs || []).filter((r) => r && r.file);
@@ -50,129 +62,201 @@ async function loadRuns() {
   return out.map((x, i) => {
     const m = prepare(x.run, i > 0 ? out[0].run : undefined);
     m.file = x.file;
-    return m;
+    return { model: m, label: isCarried(m) ? 'Day two' : 'Day one' };
   });
 }
 
+// ---- the demo's four steps --------------------------------------------------------------
+const panels = [1, 2, 3, 4].map((n) => $('p' + n));
+// the same four steps in the bar, while the demo is on screen
+const barflow = $('flow').cloneNode(true);
+barflow.id = 'barflow';
+barflow.className = 'flow barflow';
+barflow.setAttribute('aria-label', 'Demo steps');
+$('bar').insertBefore(barflow, $('bar-try'));
+
+function goStep(n, { scroll = true } = {}) {
+  step = n;
+  panels.forEach((p, i) => { p.hidden = i + 1 !== n; });
+  for (const b of document.querySelectorAll('.flow [data-step]')) {
+    const k = Number(b.dataset.step);
+    if (k === n) b.setAttribute('aria-current', 'step'); else b.removeAttribute('aria-current');
+    b.classList.toggle('is-done', k < n);
+  }
+  if (n === 2) { center.moveTo('run'); ensureDash(); }
+  if (n === 4) center.moveTo('ask');
+  if (dash && n !== 2) dash.closeLedger();
+  if (scroll) {
+    const target = n === 1 ? $('flow') : panels[n - 1];
+    requestAnimationFrame(() => target.scrollIntoView({ block: 'start', behavior: reduced ? 'auto' : 'smooth' }));
+  }
+}
+for (const b of document.querySelectorAll('.flow [data-step]')) b.addEventListener('click', () => goStep(Number(b.dataset.step)));
+for (const a of document.querySelectorAll('a[href="#demo"]')) a.addEventListener('click', (e) => { e.preventDefault(); goStep(step); });
+
+// step 2 with nothing chosen yet: the recorded day one, ready to play
+function ensureDash() {
+  if (dash && !dash.mode && recorded.length) dash.loadReplay(recorded[0].model);
+}
+
+// ---- the run ---------------------------------------------------------------------------
+const otherDay = (m) => {
+  const i = recorded.findIndex((d) => d.model === m);
+  return i < 0 ? null : (recorded[i === 0 ? 1 : 0] || {}).model || null;
+};
+const dash = createDash({
+  center, announce,
+  getOther: otherDay,
+  onEnded: ({ mode, model, session, notes }) => {
+    if (mode === 'replay') results.show('recorded');
+    else {
+      // livemode names the run ("Today" on yesterday's brain) and says when it is a live first day's day two
+      const label = (session && session.dayLabel) || (session && session.set === 'day2' ? 'Day two' : session && session.set === 'quick' ? 'Quick run' : 'Day one');
+      const entry = { model, label };
+      liveDays = session && session.pairWithLive && liveDays.length ? [liveDays[0], entry] : [entry];
+      results.setRuns('live', liveDays, notes);
+      ask.setRun(model);
+      live.ended({ model, session });
+    }
+  },
+  onResults: () => goStep(3),
+  onNext: (action) => {
+    if (action.kind === 'day2' && recorded[1]) { dash.loadReplay(recorded[1].model); dash.play(); }
+    else if (action.kind === 'live-day2') live.start('day2');
+  },
+  onBack: () => goStep(1),
+  onStop: () => live.stop(),
+});
+
+const results = createResults({ onAsk: () => goStep(4) });
+const ask = createAsk({
+  center,
+  getModel: () => ask.model,
+  getRuns: () => recorded.map((d) => d.model),
+  getLive: () => live.live(),
+  onNeedKey: () => { goStep(1); setTimeout(() => $('key').focus({ preventScroll: true }), 500); },
+});
+const live = createLiveMode({ dash, getRecorded: () => recorded, goStep });
+
+// ---- the recorded option -----------------------------------------------------------------
+// Each recorded day's own result, from its run file, with no date (js/livemode.js). The live
+// option's default starts from the recorded day one's brain, so it is told the runs are in.
+function fillRecorded() {
+  fillRecordedOption(recorded);
+  live.recordedReady();
+}
+
+// In the opening: what the recorded run measured, both days together, from its run files
+// (js/hero.js). Only for real recordings; test data never reaches the opening. No date.
+function fillProof(days) {
+  fillHeroProof({ box: $('hero-proof'), list: $('proof'), cap: $('proof-cap') }, days.map((d) => d.model));
+  // ask the brain from the opening: the brain as it stands after the last recorded day, looked up in the
+  // browser (js/hero-ask.js); "Try it in the demo" opens step 4 with the same question
+  heroAsk.setRun(days[days.length - 1].model, () => (ask.model ? ask.model.run : null));
+}
+const heroAsk = createHeroAsk({
+  box: $('hero-ask'), chips: $('hero-ask-chips'), card: $('hero-card'), center, reduced,
+  onTry: (text) => { goStep(4); ask.ask(text); },
+});
+followPointer({ hero: $('top'), center, reduced });
+$('rec-play').addEventListener('click', () => { goStep(2); dash.loadReplay(recorded[0].model); dash.play(); });
+$('rec-day2').addEventListener('click', () => { if (!recorded[1]) return; goStep(2); dash.loadReplay(recorded[1].model); dash.play(); });
+
+// ---- where the centerpiece sits, which section the bar marks ------------------------------
+const slotIds = { hero: 'slot-hero', how: 'slot-how', run: 'slot-run', ask: 'slot-ask' };
+const ratios = new Map();
+const io = new IntersectionObserver((entries) => {
+  for (const e of entries) ratios.set(e.target.id, e.isIntersecting ? e.intersectionRect.height / Math.max(1, innerHeight) : 0);
+  let best = null;
+  let bestV = 0.04;
+  for (const [name, id] of Object.entries(slotIds)) { const v = ratios.get(id) || 0; if (v > bestV) { bestV = v; best = name; } }
+  if (best) center.moveTo(best);
+}, { threshold: [0, 0.05, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 1] });
+for (const id of Object.values(slotIds)) io.observe($(id));
+
+const secIds = ['problem', 'how', 'why', 'insurance', 'demo'];
+const secRatio = new Map();
+const io2 = new IntersectionObserver((entries) => {
+  for (const e of entries) secRatio.set(e.target.id, e.isIntersecting ? e.intersectionRect.height / Math.max(1, innerHeight) : 0);
+  let best = null;
+  let bestV = 0.25;
+  for (const id of secIds) { const v = secRatio.get(id) || 0; if (v > bestV) { bestV = v; best = id; } }
+  for (const a of document.querySelectorAll('#nav a')) { if (a.dataset.sec === best) a.setAttribute('aria-current', 'true'); else a.removeAttribute('aria-current'); }
+  body.classList.toggle('in-demo', best === 'demo');
+}, { threshold: [0, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 1] });
+for (const id of secIds) io2.observe($(id));
+addEventListener('scroll', () => body.classList.toggle('scrolled', scrollY > 8), { passive: true });
+// the bar takes over the demo's step row once that row has scrolled out of view
+new IntersectionObserver((es) => { for (const e of es) body.classList.toggle('flow-gone', !e.isIntersecting); }, { rootMargin: '-120px 0px 0px 0px' }).observe($('flow'));
+
+// keys for the replay: Space plays or pauses while the run is on screen
+document.addEventListener('keydown', (e) => {
+  if (step !== 2 || e.ctrlKey || e.metaKey || e.altKey || dash.mode !== 'replay') return;
+  const t = e.target;
+  const tag = (t && t.tagName) || '';
+  if (['INPUT', 'TEXTAREA', 'SELECT', 'BUTTON', 'A', 'SUMMARY'].includes(tag) || (t && t.isContentEditable)) return;
+  if (e.key === ' ') { e.preventDefault(); dash.toggle(); }
+});
+
+// ---- the short sections ---------------------------------------------------------------------
+const story = initStory({ center, reduced, howStart: Number(params.get('how')) || 0 });
+
+// ---- boot ------------------------------------------------------------------------------------
 function failLoad(err) {
   console.error(err);
-  $('now-line').textContent = 'The recorded runs could not be loaded, so there is nothing to replay. The brain above is empty.';
-  $('open-count').textContent = 'The recorded runs could not be loaded';
-  for (const id of ['t-play', 't-replay', 't-back', 't-fwd', 't-end']) $(id).disabled = true;
-  $('cta-run').disabled = true;
+  $('rec-prov').textContent = 'The recorded runs could not be loaded on this copy of the page.';
+  $('rec-play').disabled = true;
   center.setRun({ run: { contexts: [], facts: [] } }, []);
 }
 
-// ---- the run on screen ---------------------------------------------------------------
-function showDay(i, { keepScroll = true } = {}) {
-  if (!models[i]) return;
-  day = i;
-  const m = models[i];
-  for (const b of document.querySelectorAll('#day-seg button')) b.setAttribute('aria-pressed', String(Number(b.dataset.day) === i));
-  // test data or recorded: the strip and the badge
-  const test = m.isMock;
+loadRuns().then((days) => {
+  recorded = days;
+  const test = days.some((d) => d.model.isMock);
   $('teststrip').hidden = !test;
   document.documentElement.classList.toggle('has-strip', test);
-  // a test run says so once, in the strip; a recorded run names its date and models in the bar
-  const badge = $('run-badge');
-  const p = m.run.provenance;
-  const models2 = p.models || {};
-  badge.hidden = test;
-  badge.textContent = test ? '' : 'Recorded ' + dateLong(p.recordedAt) + (models2.research ? ' · ' + [models2.research, models2.helper].filter(Boolean).join(', ') : '');
-  const n = m.run.contexts.length;
-  $('open-kicker').textContent = 'Insurance claims rules in ' + n + ' states';
-  // the opening shows the brain as it stands after the selected run
-  const end = visibleFactIds(m, m.lanes.with.reachedCount);
-  $('open-count').textContent = 'Company brain · ' + end.length + ' facts on file after ' + (i > 0 ? 'day two' : 'day one');
-  center.setRun(m, end);
-  dash.load(m);
-  ask.setRun(m);
-  void keepScroll;
-}
+  // the opening shows the brain as it stands after the last recorded day
+  const last = days[days.length - 1].model;
+  center.setRun(last, visibleFactIds(last, last.lanes.with.reachedCount));
+  fillRecorded();
+  fillProof(days);
+  // why it matters: the recorded run question by question, and what each day cost (js/story.js)
+  story.why(days);
+  // why insurance first: the same brain's states as a map, in the brain's own colors
+  const map = createStateMap({ box: $('statemap'), figure: $('usmap'), hint: $('map-hint'), model: last, visibleIds: visibleFactIds(last, last.lanes.with.reachedCount), reducedMotion: reduced });
+  if (map) center.booted.then((b) => { if (b && typeof b.states === 'function') map.tint(b.states()); });
+  results.setRuns('recorded', days);
+  ask.setRun(last);
+  renderReal($('real-list'), days);
 
-// ---- sections: the step indicator and where the centerpiece sits ---------------------
-const sections = ['open', 'run', 'ask', 'results', 'next'].map((id) => $(id));
-const ratios = new Map();
-const io = new IntersectionObserver((entries) => {
-  for (const e of entries) ratios.set(e.target.id, e.intersectionRatio * e.boundingClientRect.height / Math.max(1, innerHeight));
-  let best = null;
-  let bestV = -1;
-  for (const s of sections) { const v = ratios.get(s.id) || 0; if (v > bestV) { bestV = v; best = s.id; } }
-  for (const a of document.querySelectorAll('#steps a')) {
-    if (a.dataset.step === best) a.setAttribute('aria-current', 'step'); else a.removeAttribute('aria-current');
-  }
-  const slotOf = ['open', 'run', 'ask', 'next'];
-  let host = null;
-  let hostV = 0;
-  for (const id of slotOf) { const v = ratios.get(id) || 0; if (v > hostV) { hostV = v; host = id; } }
-  if (host && hostV > 0.05) center.moveTo(host);
-  body.classList.toggle('in-run', (ratios.get('run') || 0) > 0.15);
-}, { threshold: [0, 0.05, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 1] });
-for (const s of sections) io.observe(s);
-addEventListener('scroll', () => body.classList.toggle('scrolled', scrollY > 8), { passive: true });
-
-// ---- controls ------------------------------------------------------------------------
-function goRun(andPlay) {
-  const run = $('run');
-  run.scrollIntoView({ behavior: reducedMotion() ? 'auto' : 'smooth', block: 'start' });
-  if (andPlay && dash) setTimeout(() => { if (!dash.playing) dash.play(); }, 400);
-}
-$('cta-run').addEventListener('click', () => goRun(true));
-for (const b of document.querySelectorAll('#day-seg button')) b.addEventListener('click', () => showDay(Number(b.dataset.day)));
-
-document.addEventListener('keydown', (e) => {
-  if (!dash || e.ctrlKey || e.metaKey || e.altKey) return;
-  const t = e.target;
-  const tag = (t && t.tagName) || '';
-  if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || (t && t.isContentEditable)) return;
-  const onControl = tag === 'BUTTON' || tag === 'A' || tag === 'SUMMARY';
-  if (e.key === ' ' && !onControl) { e.preventDefault(); dash.toggle(); }
-  else if (e.key === 'ArrowRight') { e.preventDefault(); dash.pause(); dash.stepFwd(); }
-  else if (e.key === 'ArrowLeft') { e.preventDefault(); dash.pause(); dash.stepBack(); }
-  else if (e.key === 'r' || e.key === 'R') { dash.restart(); dash.play(); }
-  else if (e.key === '1' || e.key === '2' || e.key === '4') dash.setSpeed(Number(e.key));
-  else if (e.key === 'd' || e.key === 'D') { if (models.length > 1) showDay(day === 0 ? 1 : 0); }
-  else if (e.key === 'Escape') { center.focusFact(null); }
-});
-
-// a lobe picked on the centerpiece isolates that state in the ledger
-center.on('pick', (x) => {
-  if (!dash || !x || x.kind !== 'state') return;
-  dash.setFilter(x.id);
-  center.focusState(x.id);
-});
-
-// ---- boot ----------------------------------------------------------------------------
-dash = createDash({ center, announce, onEnd: () => {}, onFilter: () => center.focusState(null), getOther: () => models[day === 0 ? 1 : 0] || null });
-ask = createAsk({ center, getModel: () => models[day], getRuns: () => models });
-
-loadRuns().then((ms) => {
-  models = ms;
-  const wantDay = params.get('day') === '2' && ms.length > 1 ? 1 : 0;
-  showDay(wantDay);
-  renderResults(models);
-  renderNext(models);
-  if (models.length < 2) { $('day-seg').hidden = true; }
   // query parameters, for stills and tests
-  const cap = parseFloat(params.get('cap'));
-  if (Number.isFinite(cap)) dash.setCap(cap);
   const screen = params.get('screen');
-  // solo=1 (stills only): show just that screen at the top, so a headless screenshot needs no scrolling
-  if (screen && $(screen) && params.get('solo') === '1') for (const sec of sections) if (sec.id !== screen) sec.hidden = true;
-  const at = params.get('at');
-  if (at === 'end') dash.skipEnd();
-  else if (at && /^\d+$/.test(at)) dash.atStep(Number(at));
-  if (params.get('play') === '1') dash.play();
-  if (screen && $(screen)) {
-    requestAnimationFrame(() => { $(screen).scrollIntoView({ block: 'start' }); });
+  const solo = params.get('solo') === '1';
+  const want = Number(params.get('step')) || 0;
+  if (want >= 1 && want <= 4) {
+    const dayI = params.get('day') === '2' && days[1] ? 1 : 0;
+    if (want === 2) {
+      dash.loadReplay(days[dayI].model);
+      const at = params.get('at');
+      goStep(2, { scroll: false });
+      if (at === 'end') dash.skipEnd();
+      else if (at && /^\d+$/.test(at)) dash.atStep(Number(at));
+      if (params.get('play') === '1') dash.play();
+      center.ready.then(() => { if (at === 'end') dash.skipEnd(); else if (at && /^\d+$/.test(at)) dash.atStep(Number(at)); });
+    } else goStep(want, { scroll: false });
+    if (want === 4 && params.get('ask')) ask.ask(params.get('ask'));
   }
-  if (params.get('ask')) {
-    $('ask-input').value = params.get('ask');
-    $('ask-form').requestSubmit();
+  if (solo && (screen || want)) {
+    const keep = screen || 'demo';
+    for (const s of document.querySelectorAll('main > section')) if (s.id !== keep && !(keep === 'hero' && s.id === 'top')) s.hidden = true;
+    $('foot').hidden = keep !== 'foot';
   }
-  // once the 3D model exists, show the same moment on it
-  center.ready.then(() => { if (at === 'end') dash.skipEnd(); else if (at && /^\d+$/.test(at)) dash.atStep(Number(at)); });
+  const target = screen === 'hero' ? $('top') : screen ? $(screen) : want >= 2 ? panels[want - 1] : want === 1 ? $('demo') : null;
+  if (target) requestAnimationFrame(() => requestAnimationFrame(() => target.scrollIntoView({ block: 'start', behavior: 'instant' })));
 }).catch(failLoad);
 
 // for page checks
-window.__habitat = { get dash() { return dash; }, get models() { return models; }, center, el };
+window.__habitat = {
+  get dash() { return dash; }, get models() { return recorded.map((d) => d.model); }, get recorded() { return recorded; },
+  get live() { return live; }, get liveDays() { return liveDays; }, get step() { return step; },
+  center, results, ask, story, goStep,
+};

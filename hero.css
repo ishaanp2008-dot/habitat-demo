@@ -1,0 +1,132 @@
+/* The opening's own pieces (js/hero-ask.js, js/hero.js): ask the brain from the opening, and the answer
+   card beside the brain. Same tokens as app.css: mint is the brain, amber a rule from the wrong state. */
+
+/* ---- the wrong-state line under the numbers: the matches set aside, and what a memory without Habitat's
+   state check would have answered there; its "?" opens that counterfactual in one sentence ---- */
+.proof-ws .ws-dot { margin: 0 2px; color: var(--ink-3); font-weight: 600; }
+.proof-ws.has-pm { align-items: flex-start; }
+.proof-ws.has-pm > i { margin-top: 6px; }
+.proof-ws .ws-t { min-width: 0; }
+.proof-ws .ws-a, .proof-ws .ws-b { white-space: nowrap; }
+.proof-ws .ws-t .ws-dot { margin: 0 2px 0 7px; }
+.proof-ws .ws-t .pf-q { margin-left: 3px; }
+.proof-def.proof-pm { margin-top: 12px; }
+
+/* ---- the slow glow behind the brain: it breathes with the company brain ---- */
+.hero-stage::before {
+  content: ""; position: absolute; z-index: 0; pointer-events: none;
+  left: 6%; right: 4%; top: 4%; height: 70%;
+  background: radial-gradient(46% 50% at 52% 46%, rgba(69,240,165,0.10), rgba(69,240,165,0.035) 55%, transparent 72%);
+  animation: hero-breathe 5.2s ease-in-out infinite;
+}
+@keyframes hero-breathe { 0%, 100% { opacity: 0.55; transform: scale(0.98); } 50% { opacity: 1; transform: scale(1.02); } }
+.hero-stage > .slot-hero { z-index: 1; }
+
+/* ---- ask the brain: one compact row of chips ---- */
+.hero-ask { margin-top: 26px; max-width: 640px; }
+.ha-k { display: inline-flex; align-items: center; gap: 9px; font: 700 13px/1.2 var(--text); letter-spacing: 0.08em; text-transform: uppercase; color: var(--ink-2); }
+.ha-k i { position: relative; width: 8px; height: 8px; border-radius: 999px; background: var(--mint); box-shadow: 0 0 10px rgba(69,240,165,0.7); }
+.ha-k i::after { content: ""; position: absolute; inset: -5px; border-radius: 999px; border: 1.5px solid var(--mint); opacity: 0; animation: ha-ping 2.4s ease-out infinite; }
+@keyframes ha-ping { 0% { transform: scale(0.4); opacity: 0.8; } 70%, 100% { transform: scale(1.5); opacity: 0; } }
+.ha-chips { display: flex; gap: 7px; margin-top: 12px; overflow-x: auto; scrollbar-width: none; padding: 2px; margin-left: -2px; }
+.ha-chips::-webkit-scrollbar { display: none; }
+.ha-chip {
+  flex: none; display: inline-flex; align-items: center; gap: 7px; height: 38px; padding: 0 12px 0 5px;
+  border: 0; border-radius: 999px; cursor: pointer; white-space: nowrap;
+  background: linear-gradient(180deg, rgba(255,255,255,0.075), rgba(255,255,255,0.03));
+  box-shadow: inset 0 0 0 1px var(--line-2), 0 1px 0 rgba(255,255,255,0.04);
+  color: var(--ink-1); font: 650 13.5px/1 var(--text);
+  transition: box-shadow .2s ease, background .2s ease, transform .2s ease;
+}
+.ha-code { display: inline-grid; place-items: center; min-width: 28px; height: 28px; padding: 0 6px; border-radius: 999px; background: rgba(255,255,255,0.09); font: 750 12px/1 var(--text); letter-spacing: 0.05em; color: var(--ink-1); transition: background .2s ease, color .2s ease; }
+.ha-chip:hover { background: linear-gradient(180deg, rgba(69,240,165,0.14), rgba(69,240,165,0.05)); box-shadow: inset 0 0 0 1px var(--mint-line), 0 0 22px rgba(69,240,165,0.16); transform: translateY(-1px); }
+.ha-chip:hover .ha-code { background: rgba(69,240,165,0.2); color: var(--mint); }
+.ha-chip:focus-visible { outline: 2px solid var(--sky); outline-offset: 2px; }
+.ha-chip.is-on { background: linear-gradient(180deg, rgba(69,240,165,0.2), rgba(69,240,165,0.08)); box-shadow: inset 0 0 0 1.5px var(--mint), 0 0 26px rgba(69,240,165,0.22); }
+.ha-chip.is-on .ha-code { background: var(--mint); color: var(--mint-ink); }
+.ha-chip.is-aside { background: linear-gradient(180deg, rgba(255,196,68,0.18), rgba(255,196,68,0.06)); box-shadow: inset 0 0 0 1.5px var(--amber), 0 0 26px rgba(255,196,68,0.2); }
+.ha-chip.is-aside .ha-code { background: var(--amber); color: var(--amber-ink); }
+
+/* ---- the answer card, beside the brain: on a laptop at the bottom left of the brain's box, between the chips
+   that asked and the brain, so it covers neither the company brain nor the core brain's label (right) ---- */
+.hq-card {
+  --tone: var(--mint); --tone-rgb: 69,240,165;
+  position: absolute; z-index: 5; bottom: clamp(72px, 9.5%, 96px); left: clamp(14px, 2.4vw, 36px);
+  width: min(300px, 46%); padding: 16px 18px 16px; border-radius: 18px; overflow: hidden;
+  background: linear-gradient(180deg, rgba(14,19,32,0.88), rgba(7,10,18,0.9));
+  -webkit-backdrop-filter: blur(14px) saturate(1.25); backdrop-filter: blur(14px) saturate(1.25);
+  box-shadow: 0 24px 70px rgba(0,0,0,0.55), inset 0 0 0 1px rgba(var(--tone-rgb),0.38), 0 0 46px rgba(var(--tone-rgb),0.13);
+  color: var(--ink-1);
+}
+.hq-card[data-tone="aside"] { --tone: var(--amber); --tone-rgb: 255,196,68; width: min(320px, 50%); }
+.hq-card[data-tone="none"] { --tone: var(--ink-2); --tone-rgb: 201,207,222; }
+.hq-card.is-in { animation: hq-in .42s cubic-bezier(.2,.8,.2,1) both; }
+@keyframes hq-in { from { opacity: 0; transform: translateY(10px) scale(0.97); filter: blur(5px); } to { opacity: 1; transform: none; filter: none; } }
+.hq-card::before { content: ""; position: absolute; left: 0; right: 0; top: 0; height: 1px; background: linear-gradient(90deg, transparent, rgba(var(--tone-rgb),0.9), transparent); }
+.hq-tag { display: grid; grid-template-columns: auto 1fr; align-items: center; gap: 3px 8px; padding-right: 26px; font: 700 12px/1.25 var(--text); letter-spacing: 0.07em; text-transform: uppercase; color: var(--tone); }
+.hq-tag i { flex: none; width: 8px; height: 8px; border-radius: 2px; background: var(--tone); box-shadow: 0 0 10px rgba(var(--tone-rgb),0.8); }
+.hq-tag b { color: var(--ink-1); font-weight: 750; }
+.hq-tag > span { grid-column: 1 / -1; }
+.hq-fig { margin-top: 12px; font: 760 40px/0.95 var(--display); letter-spacing: -0.035em; color: var(--tone); text-shadow: 0 0 30px rgba(var(--tone-rgb),0.35); font-variant-numeric: tabular-nums; }
+.hq-topic { margin-top: 6px; font: 600 15px/1.35 var(--text); color: var(--ink-2); }
+.hq-src { margin-top: 12px; font: 500 13px/1.4 var(--text); color: var(--ink-3); overflow-wrap: anywhere; }
+.hq-src a { color: var(--ink-1); font-weight: 650; text-decoration: none; border-bottom: 1px solid var(--line-3); }
+.hq-src a:hover { color: var(--mint); border-color: var(--mint-line); }
+.hq-states { margin-top: 12px; display: grid; gap: 8px; font: 550 14px/1.42 var(--text); color: var(--ink-2); }
+.hq-codes { display: flex; flex-wrap: wrap; gap: 6px; }
+.hq-codes i { font-style: normal; display: inline-grid; place-items: center; min-width: 34px; height: 26px; padding: 0 8px; border-radius: 999px; box-shadow: inset 0 0 0 1.5px rgba(255,196,68,0.7); background: rgba(255,196,68,0.1); color: var(--amber); font: 750 12px/1 var(--text); letter-spacing: 0.05em; position: relative; }
+.hq-meta { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--line); display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 14px; font: 600 13.5px/1.3 var(--text); color: var(--ink-2); }
+.hq-meta b { color: var(--mint); font-weight: 760; font-variant-numeric: tabular-nums; }
+.hq-meta .hq-dim { color: var(--ink-3); font-weight: 500; }
+.hq-note { margin-top: 8px; font: 500 12px/1.35 var(--text); color: var(--ink-3); }
+.hq-go { margin-top: 12px; display: grid; gap: 8px; font: 550 14px/1.4 var(--text); color: var(--ink-2); }
+.hq-try { justify-self: start; display: inline-flex; align-items: center; gap: 6px; min-height: 36px; padding: 0 14px; border: 0; border-radius: 999px; background: var(--mint); color: var(--mint-ink); font: 700 14px/1 var(--text); cursor: pointer; }
+.hq-try:hover { filter: brightness(1.08); }
+.hq-try:focus-visible { outline: 2px solid var(--sky); outline-offset: 2px; }
+.hq-x { position: absolute; top: 8px; right: 8px; width: 30px; height: 30px; display: grid; place-items: center; border: 0; border-radius: 10px; background: transparent; color: var(--ink-3); font: 500 20px/1 var(--text); cursor: pointer; }
+.hq-x:hover { background: rgba(255,255,255,0.08); color: var(--ink-1); }
+.hq-bar { position: absolute; left: 0; right: 0; bottom: 0; height: 2px; background: rgba(255,255,255,0.05); }
+.hq-bar i { display: block; height: 100%; background: rgba(var(--tone-rgb),0.75); transform-origin: left center; animation: hq-time var(--hq-dur, 8s) linear forwards; }
+.hq-card:hover .hq-bar i, .hq-card:focus-within .hq-bar i { animation-play-state: paused; }
+@keyframes hq-time { from { transform: scaleX(1); } to { transform: scaleX(0); } }
+
+/* a short laptop screen: the opening keeps its numbers and the chips in the first screen, and the card is
+   tighter, so it stays under the company brain */
+@media (max-height: 820px) and (min-width: 1100px) {
+  .hero-ask { margin-top: 18px; }
+  .ha-chips { margin-top: 10px; }
+  .hq-card { padding: 13px 16px 14px; }
+  .hq-fig { margin-top: 8px; font-size: 34px; }
+  .hq-src, .hq-states { margin-top: 9px; }
+  .hq-meta { margin-top: 10px; padding-top: 9px; }
+  .hq-go { margin-top: 9px; gap: 6px; }
+}
+/* narrower: the words over the brain; the card sits at the bottom of the brain's box */
+@media (max-width: 1040px) {
+  .hero-ask { margin-top: 22px; }
+  .hq-card, .hq-card[data-tone="aside"] { bottom: 14px; left: auto; right: var(--gutter); width: min(340px, calc(100% - 2 * var(--gutter))); }
+}
+/* a phone: every target at least 44px tall (the "?" keeps its 22px mark inside a 44px button) */
+@media (max-width: 760px) {
+  .hero-ask { margin-top: 20px; }
+  .ha-k { font-size: 12.5px; }
+  .ha-chips { margin-right: calc(-1 * var(--gutter)); padding-right: var(--gutter); }
+  .ha-chip { height: 44px; }
+  .pf-q { width: 44px; height: 44px; margin: -11px; }
+  .pf-q::after { display: none; }
+  .proof-ws .ws-t .pf-q { margin-left: -8px; }
+  .hq-card, .hq-card[data-tone="aside"] { left: var(--gutter); right: var(--gutter); bottom: 12px; width: auto; padding: 14px 16px; }
+  .hq-tag { padding-right: 34px; }
+  .hq-x { top: 2px; right: 2px; width: 44px; height: 44px; }
+  .hq-try { min-height: 44px; }
+  .hq-fig { font-size: 36px; }
+}
+/* the narrowest phones: the halves of the wrong-state line may wrap too, so nothing runs off the screen */
+@media (max-width: 359px) {
+  .proof-ws .ws-a, .proof-ws .ws-b { white-space: normal; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .hero-stage::before, .ha-k i::after { animation: none; }
+  .hq-card.is-in { animation: none; }
+  .ha-chip, .ha-chip:hover { transition: none; transform: none; }
+}

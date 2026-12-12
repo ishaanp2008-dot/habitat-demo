@@ -1,29 +1,35 @@
-// Ask the brain. Runs the brain's own memory lookup in the browser through
-// lib/recall.js (window.HabitatRecall, see demo/RECALL.md): no server, no
-// key, no model call. Each kind of result gets the RECALL.md sentence, the
-// facts with their source, the measured milliseconds and the cost.
+// Step 4, "Ask the brain yourself". Runs the brain's own lookup in the
+// browser through lib/recall.js (window.HabitatRecall, demo/RECALL.md): no
+// server, no key, no model call, measured in milliseconds. When nothing on
+// file answers and the visitor has a checked key, the question can be
+// researched live on that key (window.HabitatLive.ask); what it finds is
+// filed in the brain, and the same question in other words then comes back
+// from the brain. All text from a run or a reply is set as text.
 import { $, el, clear } from './dom.js';
-import { STATES, abbrOf } from './states.js';
+import { STATES, abbrOf, hueClass } from './states.js';
 import { money, itemOf, sourceLine, secsWords } from './narrate.js';
-import { factSourceWords } from './model.js';
+import { factSourceWords, prepare } from './model.js';
 import { listWords, plural } from './format.js';
+import { askBank, gapBasis, gapOf } from './ask-bank.js';
+import { multipleText, usdCard, usdFine, secsCard } from './compare.js';
 
 // "a Alabama insurer" -> "an Alabama insurer" once a state name is swapped in
 function fixArticle(t) {
   return t.replace(/\b([Aa])n? ([A-Z][a-z]+)/g, (m, a, w) => a + (/^[AEIOU]/.test(w) ? 'n ' : ' ') + w);
 }
 
-const KIND_CHIP = {
-  on_file_exact: { text: 'On file, exact repeat', tone: 'brain' },
-  on_file: { text: 'On file', tone: 'brain' },
-  wrong_state: { text: 'Set aside: wrong state', tone: 'warn' },
-  not_on_file: { text: 'Nothing on file', tone: '' },
+const KIND_TAG = {
+  on_file_exact: { text: 'From the brain: asked before', tone: 'brain' },
+  on_file: { text: 'From the brain', tone: 'brain' },
+  wrong_state: { text: 'Wrong state set aside', tone: 'warn' },
+  not_on_file: { text: 'Not on file yet', tone: '' },
   need_state: { text: 'Which state?', tone: '' },
-  fresh_only: { text: 'Fresh research needed', tone: 'web' },
+  fresh_only: { text: 'Needs fresh research', tone: 'web' },
   two_states: { text: 'Two states named', tone: '' },
   closest: { text: 'Closest on file', tone: '' },
 };
-const KNOWN = new Set(Object.keys(KIND_CHIP).filter((k) => k !== 'closest'));
+const KNOWN = new Set(Object.keys(KIND_TAG));
+const RESEARCHABLE = new Set(['not_on_file', 'closest', 'wrong_state', 'fresh_only']);
 
 // RECALL.md's sentence for each kind, word for word.
 // haveOnFile: facts this run has for the asked state, so wrong_state never says
@@ -52,111 +58,136 @@ export function kindSentence(r, haveOnFile = 0) {
       return r.note || 'This question names more than one state. The rules differ by state, so the brain gives no answer for it. Ask about one state at a time.';
     case 'fresh_only':
       return 'This asks about something that changes (the latest, a change, a year), so the brain is skipped on purpose. A full run researches it fresh.';
+    case 'closest':
+      return r.note || 'Closest on file. It does not answer this question.';
     default:
-      // "closest" and any kind this page does not know: same-state facts exist, none about this
       return 'Not on file for this question.';
   }
 }
 
-// What a full run would do, and what researching a question cost in this run.
-export function wouldWords(r) {
+// What a full run would do, and what researching a question cost in this run (left out where the
+// gap under the answer already shows it).
+export function wouldWords(r, cost = true) {
   return 'A full run would research it once on the web and file what it finds, so the next agent does not pay for it again.'
-    + (typeof r.wouldCostUsd === 'number' ? ' In this run, researching a question cost about ' + money(r.wouldCostUsd) + '.' : '');
+    + (cost && typeof r.wouldCostUsd === 'number' ? ' In this run, researching a question cost about ' + money(r.wouldCostUsd) + '.' : '');
 }
+
+// What each example chip shows, in the lookup's own kinds.
+export const CHIP_KIND = {
+  on_file_exact: 'Asked before', wrong_state: 'Wrong state', not_on_file: 'Not on file', need_state: 'No state given',
+  on_file: 'New wording', fresh_only: 'Asks for the latest', closest: 'Nothing on file',
+};
 
 // Shorter chip words: "Texas: acknowledge a claim"
 export function chipWords(text, stateLabelOf) {
   const t = String(text || '');
-  const ids = Object.keys(STATES);
   let label = null;
-  for (const id of ids) { const name = STATES[id][1]; if (new RegExp('\\b' + name + '\\b').test(t)) { label = stateLabelOf(id) || name; break; } }
+  for (const id of Object.keys(STATES)) { const name = STATES[id][1]; if (new RegExp('\\b' + name + '\\b').test(t)) { label = stateLabelOf(id) || name; break; } }
   let topic = (t.match(/\bto ([^?,]+)/) || [])[1] || t.replace(/^(what are the|what is the|how many|how long does|when must|must every)\s+/i, '');
   topic = topic.replace(/\?$/, '').replace(/\b(in|for) [A-Z][a-z]+( [A-Z][a-z]+)?$/, '').trim();
-  let s = (label || 'No state') + ': ' + topic;
-  return s;
+  return (label || 'No state') + ': ' + topic;
 }
 
-export function createAsk({ center, getModel, getRuns }) {
+// The same question in other words, for "ask it again". Only offered when the
+// brain's own lookup brings it back on file, so it never promises what it cannot show.
+export function rewordings(text) {
+  const t = String(text || '').trim().replace(/\?$/, '');
+  const out = [];
+  let m = t.match(/^How many (?:business |calendar )?days does (an? [A-Z][\w ]*? insurer) have to (.+)$/i);
+  if (m) out.push('When must ' + m[1] + ' ' + m[2] + '?', 'What is the deadline for ' + m[1] + ' to ' + m[2] + '?');
+  m = t.match(/^What is the deadline for (an? [A-Z][\w ]*? insurer) to (.+)$/i);
+  if (m) out.push('When must ' + m[1] + ' ' + m[2] + '?');
+  m = t.match(/^When must (an? [A-Z][\w ]*? insurer) (.+)$/i);
+  if (m) out.push('How long does ' + m[1] + ' have to ' + m[2] + '?');
+  m = t.match(/^What are the (.+) in ([A-Z][a-z]+(?: [A-Z][a-z]+)?)$/);
+  if (m) out.push('In ' + m[2] + ', what are the ' + m[1] + '?');
+  m = t.match(/^How long does (an? [A-Z][\w ]*? insurer) have to (.+)$/i);
+  if (m) out.push('When must ' + m[1] + ' ' + m[2] + '?');
+  return [...new Set(out)].filter((x) => x.toLowerCase() !== (t + '?').toLowerCase());
+}
+
+export function createAsk({ center, getModel, getRuns, getLive, onNeedKey }) {
   const form = $('ask-form');
   const input = $('ask-input');
   const chipsBox = $('ask-chips');
-  const hint = $('ask-hint');
   const out = $('ask-result');
   const where = $('ask-where');
-  let model = null;
+  const sub = $('ask-sub');
+  let model = null;       // the run the brain holds (with anything researched here added)
   let ready = false;
+  let busy = null;        // an AbortController while a live research call runs
 
-  function R() { return window.HabitatRecall || null; }
+  const R = () => window.HabitatRecall || null;
 
   function setRun(m) {
     model = m;
     const n = m.run.contexts.length;
-    input.placeholder = 'Ask about a claims rule in one of the ' + n + ' ' + plural(n, 'state', 'states');
+    input.placeholder = 'Ask about a claims rule in ' + (n > 3 ? 'one of the ' + n + ' states' : listWords(m.run.contexts.map((c) => c.label)));
     out.hidden = true;
     clear(out);
     where.hidden = true;
-    const rec = R();
-    if (rec) {
-      try { const l = rec.load(m.run); ready = !!(l && l.ok); } catch (e) { console.warn(e); ready = false; }
-    } else ready = false;
+    load(m.run);
+    saySub();
     buildChips();
   }
+  // For a newcomer: what this is and what to do, with the brain's own counts (research here files more).
+  function saySub() {
+    const facts = model.run.facts.length;
+    const states = new Set(model.run.facts.map((f) => f.contextId).filter(Boolean)).size;
+    sub.textContent = 'This is the brain the agents built in ' + (model.file ? 'the recorded run' : 'your live run') + ': the '
+      + facts + ' ' + plural(facts, 'fact', 'facts') + ' they found on the web, each with its source, in ' + states + ' '
+      + plural(states, 'state', 'states') + '. Ask it a claims question the way the next agent would.';
+  }
+  function load(run) {
+    const rec = R();
+    if (!rec) { ready = false; return; }
+    try { const l = rec.load(run); ready = !!(l && l.ok); } catch (e) { console.warn(e); ready = false; }
+  }
 
-  // Four chips, four different kinds, from the run's own questions and states.
+  // The ready questions, grouped (js/ask-bank.js): every state the brain holds, every rule, the same rule in
+  // new words, and wrong-state traps. Each is kept only when the lookup gives its group's kind; pressing one
+  // runs the lookup again, so what shows is always the lookup's own answer.
   function buildChips() {
     clear(chipsBox);
     const rec = R();
-    const runs = getRuns();
     const labelOf = (id) => (model.run.contexts.find((c) => c.id === id) || {}).label || (STATES[id] ? STATES[id][1] : null);
     if (!ready || !rec) {
-      hint.textContent = 'Free typing is coming. For now, pick a recorded question.';
       input.disabled = true;
-      for (const q of model.questions.slice(0, 6)) chipsBox.append(chipButton(chipWords(q.text, labelOf), q.text, q.contextId, () => showRecorded(q.n)));
+      const box = el('div', { class: 'bank-chips' });
+      for (const q of model.questions.slice(0, 4)) box.append(chipButton(chipWords(q.text, labelOf).replace(/^[^:]+:s*/, ''), q.text, q.contextId, () => showRecorded(q.n)));
+      chipsBox.append(box);
       return;
     }
     input.disabled = false;
-    hint.textContent = '';
-    const base = [];
-    for (const r of runs) for (const q of r.questions) base.push(q.text);
-    const cands = [...new Set(base)];
-    // other states swapped in, and the state taken out
-    const onFile = new Set(model.run.contexts.map((c) => c.id));
-    const swaps = [];
-    for (const t of cands) {
-      for (const c of model.run.contexts) {
-        if (!new RegExp('\\b' + c.label + '\\b').test(t)) continue;
-        for (const id of Object.keys(STATES)) {
-          if (onFile.has(id)) continue;
-          swaps.push(fixArticle(t.replace(new RegExp('\\b' + c.label + '\\b'), STATES[id][1])));
-          if (swaps.length > 400) break;
-        }
-        swaps.push(t.replace(new RegExp('\\b(a|an) ' + c.label + ' insurer\\b'), 'an insurer').replace(new RegExp('\\s+in ' + c.label + '\\b'), ''));
+    const texts = [];
+    for (const m of [...(getRuns() || []), model]) for (const q of (m && m.questions) || []) texts.push(q.text);
+    let groups = [];
+    try { groups = askBank(rec, texts, model.run.contexts, model.run.facts); } catch (e) { console.warn(e); groups = []; }
+    for (const g of groups) {
+      const list = el('div', { class: 'bank-chips' });
+      for (const c of g.chips) {
+        const b = chipButton(c.label, c.text, c.state, () => { press(b); input.value = c.text; submit(); }, g.id);
+        b.dataset.kind = c.kind;
+        list.append(b);
       }
-    }
-    const want = ['on_file_exact', 'wrong_state', 'not_on_file', 'need_state'];
-    const fallback = ['on_file', 'fresh_only'];
-    const found = {};
-    const tryText = (t) => {
-      let r;
-      try { r = rec.ask(t); } catch { return; }
-      if (r && r.kind && !found[r.kind] && t !== found._last) found[r.kind] = t;
-    };
-    for (const t of cands) tryText(t);
-    for (const t of swaps) { if (want.every((k) => found[k])) break; tryText(t); }
-    const picks = [];
-    for (const k of [...want, ...fallback]) { if (found[k] && picks.length < 4 && !picks.some((p) => p.t === found[k])) picks.push({ k, t: found[k] }); }
-    for (const p of picks) {
-      const r = rec.ask(p.t);
-      chipsBox.append(chipButton(chipWords(p.t, labelOf), p.t, r.state, () => { input.value = p.t; grow(); submit(); }));
+      chipsBox.append(el('div', { class: 'bank-g', role: 'group', 'aria-label': g.label, data: { group: g.id } }, el('p', { class: 'bank-k', 'aria-hidden': 'true', text: g.label }), list));
     }
   }
+  function press(b) {
+    for (const x of chipsBox.querySelectorAll('.chip[aria-pressed]')) x.setAttribute('aria-pressed', 'false');
+    if (b) b.setAttribute('aria-pressed', 'true');
+  }
 
-  function chipButton(words, title, stateId, fn) {
-    const b = el('button', { type: 'button', title });
-    b.append(el('span', { class: 'code' }, stateId && STATES[stateId] ? abbrOf(stateId) : 'Any'));
-    let w = words.replace(/^[^:]+:\s*/, '');
-    if (w.length > 30) w = w.slice(0, 29).replace(/\s+\S*$/, '') + '…';
-    b.append(w);
+  // A chip: the state's code in its brain color (amber for a trap, "Any" when no state is named), then the
+  // words. A question in new words shows the question itself, since the wording is the point.
+  function chipButton(words, title, stateId, fn, group) {
+    const b = el('button', { type: 'button', class: 'chip' + (group === 'words' ? ' chip-q' : ''), title, 'aria-pressed': 'false' });
+    const known = stateId && STATES[stateId];
+    const onFile = known && model.run.contexts.some((c) => c.id === stateId) && model.run.facts.some((f) => f.contextId === stateId);
+    const code = group === 'trap' && known ? 'st-code st-trap' : 'st-code ' + (known && onFile ? hueClass(stateId, model.run.contexts) : 'st-none');
+    b.append(el('span', { class: code }, known ? abbrOf(stateId) : 'Any'));
+    const w = String(words || '');
+    b.append(el('span', { class: 'chip-w', text: w.charAt(0).toUpperCase() + w.slice(1) }));
     b.addEventListener('click', fn);
     return b;
   }
@@ -164,7 +195,6 @@ export function createAsk({ center, getModel, getRuns }) {
   function submit() {
     const rec = R();
     const text = input.value.trim();
-    grow();
     if (!text) { input.focus(); return; }
     if (!ready || !rec) return;
     let r;
@@ -172,19 +202,10 @@ export function createAsk({ center, getModel, getRuns }) {
     if (!r) r = { kind: 'not_on_file', failed: true, note: 'This question could not be read.', facts: [], setAside: [] };
     draw(r, text);
     react(r);
-    // on a phone the answer sits above the brain: bring it into view
-    if (window.matchMedia('(max-width: 760px)').matches) out.scrollIntoView({ block: 'start', behavior: 'smooth' });
+    const top = out.getBoundingClientRect().top;
+    if (top > innerHeight * 0.6 || top < 0) out.scrollIntoView({ block: 'start', behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
   }
   form.addEventListener('submit', (e) => { e.preventDefault(); submit(); });
-  // one row that grows to three lines; Enter asks, Shift+Enter is a new line
-  function grow() {
-    input.style.height = 'auto';
-    input.style.height = Math.min(input.scrollHeight, 3 * 22 + 26) + 'px';
-  }
-  input.addEventListener('input', grow);
-  input.addEventListener('keydown', (e) => {
-    if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); submit(); }
-  });
 
   // The centerpiece's reply.
   function react(r) {
@@ -201,73 +222,229 @@ export function createAsk({ center, getModel, getRuns }) {
       const first = (r.facts || [])[0];
       if (first) center.focusFact(first.id);
     } else {
-      const c = closestOf(r);
+      const c = r.kind === 'closest' ? (r.closest || (r.facts || [])[0]) : null;
       center.focusFact(c ? c.id : null);
     }
-    // where the question points on the brain, in words
-    const fileCount = r.state ? model.run.facts.filter((f) => f.contextId === r.state).length : 0;
-    where.hidden = !r.stateLabel;
-    if (r.stateLabel) where.textContent = r.stateLabel + ' · ' + (known && fileCount ? fileCount + ' ' + plural(fileCount, 'fact', 'facts') + ' on file' : 'nothing on file');
+    showWhere(r.state, r.stateLabel, r.kind === 'on_file' || r.kind === 'on_file_exact');
   }
 
-  // "closest": the nearest same-state fact; an unknown kind is read the same way
-  function closestOf(r) {
-    if (KNOWN.has(r.kind)) return null;
-    return r.closest || (r.facts || [])[0] || null;
+  // Under the brain: the asked state and how many facts the brain holds for it now.
+  function showWhere(stateId, label, answered = true) {
+    const known = stateId && model.run.contexts.some((c) => c.id === stateId);
+    const fileCount = stateId ? model.run.facts.filter((f) => f.contextId === stateId).length : 0;
+    where.hidden = !label;
+    if (label) where.textContent = label + ' · ' + (known && fileCount ? fileCount + ' ' + plural(fileCount, 'fact', 'facts') + (answered ? ' on file' : ', none on this') : 'nothing on file');
+    if (center.keepClear) center.keepClear();
   }
 
-  // three styles: the answer (15/22 text-1), detail (13/18 text-2), the notice (mono 11 text-3)
   function factLine(f, aside) {
     return el('li', { class: aside ? 'is-aside' : '' },
-      el('i', { class: 'mk ' + (aside ? 'mk-warnout' : 'mk-brain'), 'aria-hidden': 'true' }),
-      el('span', {}, f.claim, el('small', { text: ' ' + (f.stateLabel ? f.stateLabel + ' · ' : '') + factSourceWords(f.source) })));
+      el('i', { class: 'mk ' + (aside ? 'mk-warn' : 'mk-brain'), 'aria-hidden': 'true' }),
+      el('span', {}, el('span', { class: 'f-claim', text: f.claim }), el('small', { text: (f.stateLabel ? f.stateLabel + ' · ' : '') + factSourceWords(f.source) })));
+  }
+
+  function msText(ms) {
+    if (typeof ms !== 'number') return null;
+    return (ms < 1 ? ms.toFixed(2) : ms < 10 ? ms.toFixed(1) : Math.round(ms).toString()) + ' ms';
+  }
+
+  // The recorded figures behind the gap (js/ask-bank.js), worked out once per set of recorded runs.
+  let basisFor = null;
+  let basis = null;
+  function gapFor(r, text) {
+    if (r.failed || !['on_file', 'on_file_exact', 'wrong_state', 'not_on_file', 'closest'].includes(r.kind)) return null;
+    const runs = (getRuns() || []).filter(Boolean);
+    if (basisFor !== runs.map((m) => m.run.id).join('|')) {
+      basisFor = runs.map((m) => m.run.id).join('|');
+      try { basis = gapBasis(runs.map((m) => ({ model: m }))); } catch (e) { console.warn(e); basis = null; }
+    }
+    return gapOf(basis, text);
+  }
+  const secsGap = (ms) => (ms < 1000 ? (ms / 1000).toFixed(2) + ' s' : secsCard(ms));
+
+  // What this answer costs from the brain against researching it on the web, as two bars each for cost
+  // and time, with the multiple. Brain: a full run's answer from the brain, small-model check included.
+  // Web: what Without Habitat paid for this question in the recorded run (else its average).
+  function gapPanel(g, fromBrain) {
+    const bar = (name, share, value, cls) => {
+      const fill = el('i');
+      fill.style.width = (Math.max(0, Math.min(1, share)) * 100).toFixed(2) + '%';
+      return el('div', { class: 'gap-r ' + cls }, el('span', { class: 'gap-n', text: name }),
+        el('span', { class: 'gap-t', 'aria-hidden': 'true' }, fill), el('b', { class: 'gap-v', text: value }));
+    };
+    const metric = (name, x, word, b, w, fmt) => el('div', { class: 'gap-m', data: { metric: name.toLowerCase() } },
+      el('p', { class: 'gap-k' }, el('span', { text: name }), el('b', { class: 'gap-x', text: multipleText(x) + ' ' + word })),
+      bar(fromBrain ? 'Brain' : 'Brain, next time', w > 0 ? b / w : 0, fmt(b), 'is-brain'),
+      bar(fromBrain ? 'Web' : 'Web, this time', 1, fmt(w), 'is-web'));
+    return el('div', { class: 'gap' + (fromBrain ? '' : ' is-next') },
+      el('p', { class: 'gap-h', text: fromBrain ? 'From the brain, against researching it on the web' : 'Researched once on the web, then from the brain' }),
+      el('div', { class: 'gap-ms' },
+        metric('Cost', g.costX, 'cheaper', g.brain.usd, g.web.usd, usdFine),
+        metric('Time', g.timeX, 'faster', g.brain.ms, g.web.ms, secsGap)),
+      el('p', { class: 'gap-s' }, el('b', { text: 'Brain: ' }), 'a full run\'s answer from the brain, with the small-model check that confirms the match (recorded average of ' + g.brainN + '). In your browser the lookup alone cost $0. ',
+        el('b', { text: 'Web: ' }), g.same ? 'Without Habitat researching this same question in the recorded run.' : 'Without Habitat\'s average for one question in the recorded run (' + g.webN + ' questions).'),
+      el('p', { class: 'gap-s gap-scale' }, 'Per 1,000 questions: ', el('b', { text: usdFine(g.per1000.brain) }), ' from the brain, ', el('b', { text: usdCard(g.per1000.web) }), ' on the web. Arithmetic on the recorded costs.'));
   }
 
   function draw(r, text) {
+    if (busy) { busy.abort(); busy = null; }
     clear(out);
     out.hidden = false;
-    const known = KNOWN.has(r.kind);
-    const kc = KIND_CHIP[r.kind] || KIND_CHIP.closest;
-    const head = el('div', { class: 'r-head' }, el('span', { class: 'chip', data: kc.tone ? { tone: kc.tone } : {}, text: kc.text }));
+    const kt = KIND_TAG[r.kind] || KIND_TAG.closest;
+    const head = el('div', { class: 'r-head' }, el('span', { class: 'tag', data: kt.tone ? { tone: kt.tone } : {}, text: kt.text }));
     if (r.stateLabel) head.append(el('span', { class: 'r-state', text: r.stateLabel }));
+    const ms = msText(r.ms);
+    if (ms && !r.failed) head.append(el('span', { class: 'r-ms' }, el('b', { text: ms }), ' lookup in your browser · $0 · no model call'));
     out.append(head);
     if (r.failed) { out.append(el('p', { class: 'r-main', text: r.note || 'This question could not be read.' })); return; }
-    if (!known) {
-      // not on file for this question; the nearest fact on file, then what a full run would do
-      out.append(el('p', { class: 'r-main', text: 'Not on file for this question.' }));
-      const c = closestOf(r);
-      if (c) out.append(el('p', { class: 'r-detail r-label', text: 'Closest fact on file:' }), el('ul', { class: 'r-facts' }, factLine(c, false)));
-      if ((r.setAside || []).length) out.append(el('p', { class: 'r-detail r-label', text: 'Set aside: the words match, the state does not' }), el('ul', { class: 'r-facts' }, r.setAside.slice(0, 3).map((f) => factLine(f, true))));
-      out.append(el('p', { class: 'r-detail', text: wouldWords(r) }));
-    } else {
-      if (r.answer) out.append(el('p', { class: 'r-main', text: r.answer }));
-      const haveOnFile = r.state ? model.run.facts.filter((f) => f.contextId === r.state).length : 0;
-      out.append(el('p', { class: 'r-detail' + (r.kind === 'wrong_state' ? ' is-warn' : ''), text: kindSentence(r, haveOnFile) }));
-      if (r.kind === 'need_state' && (r.byState || []).length) {
-        const row = el('div', { class: 'r-head' });
-        for (const g of r.byState) {
-          const q = fixArticle(text.replace(/\b(an?) insurer\b/i, 'a ' + g.stateLabel + ' insurer'));
-          const ask = q === text ? text.replace(/\?$/, '') + ' in ' + g.stateLabel + '?' : q;
-          row.append(el('button', { type: 'button', class: 'chip', on: { click: () => { input.value = ask; grow(); submit(); } } }, g.stateLabel));
-        }
-        out.append(row);
-      }
-      if (r.kind === 'two_states' && (r.byState || []).length) {
-        out.append(el('ul', { class: 'r-facts' }, r.byState.map((g) => { const k = (g.facts || []).length; return el('li', {}, el('i', { class: 'mk', 'aria-hidden': 'true' }), el('span', {}, g.stateLabel || g.state, el('small', { text: ' · ' + k + ' ' + plural(k, 'fact', 'facts') + ' on file for these words' }))); })));
-      }
-      const facts = (r.facts || []).filter(Boolean);
-      if (facts.length && r.kind !== 'need_state') out.append(el('ul', { class: 'r-facts' }, facts.slice(0, 4).map((f) => factLine(f, false))));
-      if ((r.setAside || []).length) {
-        out.append(el('p', { class: 'r-detail r-label', text: 'Set aside: the words match, the state does not' }), el('ul', { class: 'r-facts' }, r.setAside.slice(0, 3).map((f) => factLine(f, true))));
+    const fromBrain = r.kind === 'on_file' || r.kind === 'on_file_exact';
+    const gap = gapFor(r, text);
+    const facts = (r.facts || []).filter(Boolean);
+    // the answer: the stored answer, or the first fact the lookup found (with its source under it); a long
+    // answer opens in full on request
+    const lead = fromBrain && !r.answer ? facts[0] || null : null;
+    const mainText = fromBrain ? r.answer || (lead && lead.claim) : null;
+    if (mainText) {
+      const main = el('p', { class: 'r-main' + (mainText.length > 320 ? ' is-clamped' : ''), text: mainText });
+      out.append(main);
+      if (lead) out.append(el('p', { class: 'r-src', text: (lead.stateLabel ? lead.stateLabel + ' · ' : '') + factSourceWords(lead.source) }));
+      if (mainText.length > 320) {
+        const more = el('button', { type: 'button', class: 'linkbtn r-open', text: 'Show the whole answer' });
+        more.addEventListener('click', () => { main.classList.remove('is-clamped'); more.remove(); });
+        out.append(more);
       }
     }
-    const fromBrain = r.kind === 'on_file' || r.kind === 'on_file_exact';
-    const ms = typeof r.ms === 'number' ? 'Lookup ' + (r.ms < 1 ? r.ms.toFixed(2) : r.ms.toFixed(1)) + ' ms · ' : '';
-    out.append(el('p', { class: 'r-detail r-meta', text: ms + (fromBrain ? '$0.00, no model call' : '$0.00, nothing researched') }));
-    if (r.kind === 'wrong_state') out.append(el('p', { class: 'r-detail', text: wouldWords(r) }));
+    const said = gap ? { ...r, wouldCostUsd: null } : r;
+    out.append(el('p', { class: 'r-detail' + (r.kind === 'wrong_state' ? ' is-warn' : ''), text: kindSentence(said, r.state ? model.run.facts.filter((f) => f.contextId === r.state).length : 0) }));
+    if (r.kind === 'need_state' && (r.byState || []).length) {
+      const row = el('div', { class: 'r-states' });
+      for (const g of r.byState) {
+        const q = fixArticle(text.replace(/\b(an?) insurer\b/i, 'a ' + g.stateLabel + ' insurer'));
+        const ask = q === text ? text.replace(/\?$/, '') + ' in ' + g.stateLabel + '?' : q;
+        row.append(el('button', { type: 'button', class: 'chip', on: { click: () => { input.value = ask; submit(); } } }, 'Ask for ' + g.stateLabel));
+      }
+      out.append(row);
+    }
+    if (r.kind === 'two_states' && (r.byState || []).length) {
+      out.append(el('ul', { class: 'r-facts' }, r.byState.map((g) => { const k = (g.facts || []).length; return el('li', {}, el('i', { class: 'mk', 'aria-hidden': 'true' }), el('span', {}, el('span', { class: 'f-claim', text: g.stateLabel || g.state }), el('small', { text: k + ' ' + plural(k, 'fact', 'facts') + ' on file for these words' }))); })));
+    }
+    // a brain answer: the gap right under it, then the facts it came from with their sources
+    if (fromBrain && gap) out.append(gapPanel(gap, true));
+    const listed = lead ? facts.slice(1, 3) : facts.slice(0, 3);
+    if (listed.length && r.kind !== 'need_state' && r.kind !== 'two_states') {
+      out.append(el('p', { class: 'r-k', text: r.kind === 'closest' ? 'Closest facts on file. They do not answer this question.' : lead ? 'Also found, with sources' : 'The facts behind it, with sources' }));
+      out.append(el('ul', { class: 'r-facts' + (r.kind === 'closest' ? ' is-closest' : '') }, listed.map((f) => factLine(f, false))));
+    }
+    const aside = r.setAside || [];
+    if (aside.length) {
+      out.append(el('p', { class: 'r-k is-warn', text: 'Set aside: the words match, the state does not' }), el('ul', { class: 'r-facts' }, aside.slice(0, fromBrain ? 2 : 3).map((f) => factLine(f, true))));
+      const shown = fromBrain ? 2 : 3;
+      if (aside.length > shown) out.append(el('p', { class: 'r-more', text: 'And ' + (aside.length - shown) + ' more from ' + listWords([...new Set(aside.slice(shown).map((f) => f.stateLabel).filter(Boolean))]) + '.' }));
+    }
+    // nothing on file answers it: what researching it costs once, then research it live on the visitor's key
+    if (!fromBrain && gap) out.append(gapPanel(gap, false));
+    if (RESEARCHABLE.has(r.kind) && (r.state || r.kind === 'fresh_only')) researchOffer(r, text, !!gap);
+    else if (!fromBrain && !gap && r.kind !== 'need_state' && r.kind !== 'two_states') out.append(el('p', { class: 'r-detail', text: wouldWords(r) }));
     const notice = r.disclaimer || model.run.notice;
-    if (notice) out.append(el('p', { class: 'r-notice', text: notice + (r.testData !== false && model.isMock ? ' From test data.' : '') }));
-    else if (r.testData !== false && model.isMock) out.append(el('p', { class: 'r-notice', text: 'From test data.' }));
+    if (notice) out.append(el('p', { class: 'r-notice', text: notice }));
+    if (r.testData !== false && model.isMock) out.append(el('p', { class: 'r-notice' }, el('span', { class: 'testtag', text: 'Test data' }), model.run.provenance.kind === 'rehearsal' ? ' These facts come from a rehearsal run, not the real API.' : ' These facts come from a scripted stand-in run.'));
+  }
+
+  function researchOffer(r, text, gapShown) {
+    const live = getLive ? getLive() : null;
+    const box = el('div', { class: 'r-live' });
+    if (live && live.ready) {
+      const cost = live.perQuestion ? ' (about ' + live.perQuestion + ' on your key)' : '';
+      const b = el('button', { type: 'button', class: 'btn btn-mint' }, 'Research it live' + cost);
+      b.addEventListener('click', () => research(r, text, box));
+      box.append(b, el('p', { class: 'r-hint', text: 'Once researched, it is filed in the brain. Ask it again in other words and it comes back from the brain.' }));
+    } else if (live && live.available) {
+      const b = el('button', { type: 'button', class: 'linkbtn', text: 'Research it live: add an Anthropic API key in step 1' });
+      b.addEventListener('click', () => { if (onNeedKey) onNeedKey(); });
+      box.append(el('p', { class: 'r-hint', text: wouldWords(r, !gapShown) }), b);
+    } else {
+      box.append(el('p', { class: 'r-hint', text: wouldWords(r, !gapShown) }));
+    }
+    out.append(box);
+  }
+
+  async function research(r, text, box) {
+    const live = getLive();
+    if (!live || !live.ready || !window.HabitatLive) return;
+    clear(box);
+    let rehearsal = false;
+    try { rehearsal = !!window.HabitatLive.target().rehearsal; } catch (e) { rehearsal = false; }
+    const status = el('p', { class: 'r-working', text: rehearsal ? 'Researching it on the local test API…' : 'Researching it live on your key…' });
+    box.append(status);
+    busy = new AbortController();
+    const signal = busy.signal;
+    const t0 = performance.now();
+    let reply;
+    try {
+      reply = await window.HabitatLive.ask({
+        key: live.key(), run: model.run, text, research: true, signal,
+        onEvent: (ev) => { const e = ev || {}; const t = e.text || e.message; if ((e.type === 'phase' || e.type === 'wait' || !e.type) && t) status.textContent = String(t).charAt(0).toUpperCase() + String(t).slice(1); if (e.type === 'wait' && e.seconds) status.textContent = 'The API asked us to wait ' + e.seconds + ' seconds.'; },
+      });
+    } catch (e) {
+      if (signal.aborted) return;
+      clear(box);
+      box.append(el('p', { class: 'r-detail is-warn r-fail', text: 'The live research stopped: ' + String((e && e.message) || 'something went wrong').replace(/\.$/, '') + '.' }));
+      return;
+    } finally { if (busy && busy.signal === signal) busy = null; }
+    if (signal.aborted) return;
+    const res = reply && (reply.reply || reply.result || reply);
+    if (res && res.problem && !(res.answer && String(res.answer).trim())) {
+      clear(box);
+      box.append(el('p', { class: 'r-detail is-warn r-fail', text: 'The live research stopped: ' + String(res.problem.message || 'something went wrong').replace(/\.$/, '') + '.' }));
+      return;
+    }
+    // an answer from anywhere but the real API (a rehearsal against a local test API) is test data,
+    // and so is a brain it was filed into
+    const testKind = res && res.kind && res.kind !== 'live-api' ? res.kind : res && res.testData ? 'rehearsal' : null;
+    // what it filed: the reply's own run, or its facts added to the run the brain holds
+    let newRun = reply && reply.run && Array.isArray(reply.run.facts) ? reply.run : null;
+    const filed = [].concat((res && res.facts) || (reply && reply.facts) || []).filter((f) => f && f.id);
+    if (!newRun && filed.length) newRun = { ...model.run, facts: [...model.run.facts, ...filed.filter((f) => !model.run.facts.some((x) => x.id === f.id))] };
+    if (newRun && testKind && newRun.provenance && newRun.provenance.kind === 'live-api') newRun = { ...newRun, provenance: { ...newRun.provenance, kind: testKind } };
+    // the brain gets a region for a state it had no facts for
+    if (newRun) {
+      const ids = new Set(newRun.contexts.map((c) => c.id));
+      const more = [];
+      for (const f of newRun.facts) if (f.contextId && f.contextId !== 'unlisted' && !ids.has(f.contextId)) { ids.add(f.contextId); more.push({ id: f.contextId, label: f.contextId === r.state && r.stateLabel ? r.stateLabel : (STATES[f.contextId] ? STATES[f.contextId][1] : f.contextId) }); }
+      if (more.length) newRun = { ...newRun, contexts: [...newRun.contexts, ...more] };
+    }
+    const before = new Set(model.run.facts.map((f) => f.id));
+    clear(box);
+    const answer = (res && (res.answer || res.text)) || '';
+    const card = el('div', { class: 'r-new' });
+    if (testKind) card.append(el('p', { class: 'r-label' }, el('span', { class: 'testtag', text: 'Test data' }), testKind === 'rehearsal' ? ' Researched on a local test API, not Anthropic' : ' Researched by a scripted stand-in'));
+    else card.append(el('p', { class: 'r-label', text: 'Researched live on your key' }));
+    if (answer) card.append(el('p', { class: 'r-main', text: answer }));
+    const sl = sourceLine({ sources: (res && res.sources) || [], sourcesBasis: res && res.sourcesBasis });
+    if (sl) card.append(el('p', { class: 'r-detail' }, 'Source: ', el('b', { text: sl.domain }), sl.more ? ' and ' + sl.more + ' more' : '', ' · ' + sl.basis));
+    const ms = res && typeof res.ms === 'number' ? res.ms : performance.now() - t0;
+    const usd = res && typeof res.costUsd === 'number' ? res.costUsd : null;
+    const added = newRun ? newRun.facts.filter((f) => !before.has(f.id)) : [];
+    card.append(el('p', { class: 'r-meta' }, el('b', { text: secsWords(ms) }), usd !== null ? ' and ' + money(usd) + (testKind ? ' (test figures).' : ' on your key.') : '.', added.length ? ' Filed ' + added.length + ' ' + plural(added.length, 'fact', 'facts') + ' in the brain.' : ''));
+    box.append(card);
+    if (newRun && added.length) {
+      let next = null;
+      try { next = prepare(newRun); next.file = model.file; } catch (e) { console.warn(e); }
+      if (next) {
+        model = next;
+        load(model.run);
+        saySub();
+        center.setRun(model, model.run.facts.map((f) => f.id).filter((id) => before.has(id) || added.some((f) => f.id === id)));
+        center.play({ type: 'web', agent: 'with', stateId: r.state, factIds: [], setAsideIds: [], learnedIds: added.map((f) => f.id), durationMs: 2400, viaWeb: true });
+        showWhere(r.state, r.stateLabel);
+        // the same question in other words, only if the brain now brings it back
+        const rec = R();
+        const again = rewordings(text).find((t) => { try { const k = rec.ask(t).kind; return k === 'on_file' || k === 'on_file_exact'; } catch { return false; } });
+        const b = el('button', { type: 'button', class: 'chip chip-again' }, again ? 'Now ask: “' + again + '”' : 'Now ask it again in your own words');
+        b.addEventListener('click', () => { if (again) { input.value = again; submit(); } else { input.focus(); input.select(); } });
+        box.append(b);
+      }
+    }
   }
 
   // No lookup script: the recorded With Habitat step, as it was.
@@ -280,10 +457,10 @@ export function createAsk({ center, getModel, getRuns }) {
     if (it && it.reached) {
       out.append(el('p', { class: 'r-main', text: it.half.answer || '' }));
       const s = sourceLine(it.half);
-      out.append(el('p', { class: 'r-detail r-meta', text: (s ? s.domain + ' · ' + s.basis + ' · ' : '') + 'recorded ' + secsWords(it.ms) + ', ' + money(it.costUsd) }));
+      out.append(el('p', { class: 'r-meta', text: (s ? s.domain + ' · ' + s.basis + ' · ' : '') + 'recorded ' + secsWords(it.ms) + ', ' + money(it.costUsd) }));
     }
     if (model.run.notice) out.append(el('p', { class: 'r-notice', text: model.run.notice }));
   }
 
-  return { setRun };
+  return { setRun, ask: (t) => { input.value = t; submit(); }, get model() { return model; } };
 }
