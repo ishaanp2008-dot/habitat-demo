@@ -381,7 +381,7 @@ export function accuracyText(right, answers) {
 
 // The one small line under the accuracy figure: what the answers that were not right did, for
 // each agent that has any, and whether any was wrong. '' when every answer of both was right.
-// "Without Habitat: 2 left out the unit or period the law sets. None was wrong."
+// "Without Habitat: 2 answers left out part of the rule. None was wrong."
 export function accuracyNote(t) {
   if (!t) return '';
   const name = { with: 'With Habitat', without: 'Without Habitat' };
@@ -389,8 +389,8 @@ export function accuracyNote(t) {
   for (const agent of ['with', 'without']) {
     const x = t[agent];
     if (!x || !x.notGraded) continue;
-    parts.push(name[agent] + ': ' + x.notGraded + ' '
-      + (x.open === x.notGraded ? 'left out the unit or period the law sets' : 'could not be graded by code') + '.');
+    parts.push(name[agent] + ': ' + x.notGraded + ' ' + (x.notGraded === 1 ? 'answer' : 'answers') + ' '
+      + (x.open === x.notGraded ? 'left out part of the rule' : 'could not be graded by code') + '.');
   }
   const wrongs = ['with', 'without'].filter((a) => t[a] && t[a].wrong);
   if (wrongs.length) for (const a of wrongs) parts.push(name[a] + ': ' + t[a].wrong + ' wrong.');
@@ -572,19 +572,22 @@ export function plainTileOf(rows, plain) {
 // day one against day two); "Half" is a part of it. "Researched" is every researched answer;
 // "Wrong state set aside" is a part of it, and "Plain memory would be wrong" a part of that: where
 // the fact a memory without the state check would have served is graded wrong.
+// split: the main tabs, which split every question once (From the brain + Researched = All). only: views
+// inside those (Half is part of From the brain, Wrong state set aside part of Researched) or across them;
+// they overlap, so they are drawn apart from the split and never read as more parts of it.
 export const FILTERS = [
-  { id: 'all', words: 'All', keep: () => true },
-  { id: 'brain', words: 'From the brain', keep: (r) => r.kind === 'brain' || r.kind === 'half' },
-  { id: 'half', words: 'Half', keep: (r) => r.kind === 'half' },
-  { id: 'web', words: 'Researched', keep: (r) => r.kind === 'web' || r.kind === 'warn' },
-  { id: 'warn', words: 'Wrong state set aside', keep: (r) => r.kind === 'warn' },
-  { id: 'plain', words: 'Plain memory would be wrong', keep: (r) => !!(r.plain && r.plain.verdict === 'wrong') },
-  { id: 'nomatch', words: 'Differs from research', keep: (r) => r.disagreed },
-  { id: 'incomplete', words: 'Incomplete answers', keep: (r) => !!(r.grade && (incomplete(r.grade.with) || incomplete(r.grade.without))) },
-  { id: 'wrong', words: 'Graded wrong', keep: (r) => !!(r.grade && ((r.grade.with && r.grade.with.verdict === 'wrong') || (r.grade.without && r.grade.without.verdict === 'wrong'))) },
+  { id: 'all', words: 'All', keep: () => true, group: 'split' },
+  { id: 'brain', words: 'From the brain', keep: (r) => r.kind === 'brain' || r.kind === 'half', group: 'split' },
+  { id: 'web', words: 'Researched', keep: (r) => r.kind === 'web' || r.kind === 'warn', group: 'split' },
+  { id: 'half', words: 'Half', keep: (r) => r.kind === 'half', group: 'only', parent: 'brain' },
+  { id: 'warn', words: 'Wrong state set aside', keep: (r) => r.kind === 'warn', group: 'only', parent: 'web' },
+  { id: 'plain', words: 'Plain memory would be wrong', keep: (r) => !!(r.plain && r.plain.verdict === 'wrong'), group: 'only' },
+  { id: 'nomatch', words: 'Differs from research', keep: (r) => r.disagreed, group: 'only' },
+  { id: 'incomplete', words: 'Incomplete answers', keep: (r) => !!(r.grade && (incomplete(r.grade.with) || incomplete(r.grade.without))), group: 'only' },
+  { id: 'wrong', words: 'Graded wrong', keep: (r) => !!(r.grade && ((r.grade.with && r.grade.with.verdict === 'wrong') || (r.grade.without && r.grade.without.verdict === 'wrong'))), group: 'only' },
 ];
 export function filtersOf(rows) {
-  return FILTERS.map((f) => ({ id: f.id, words: f.words, count: rows.filter(f.keep).length })).filter((f) => f.id === 'all' || f.count > 0);
+  return FILTERS.map((f) => ({ id: f.id, words: f.words, group: f.group, parent: f.parent || null, count: rows.filter(f.keep).length })).filter((f) => f.id === 'all' || f.count > 0);
 }
 export function applyFilter(rows, id) {
   const f = FILTERS.find((x) => x.id === id) || FILTERS[0];

@@ -9,7 +9,7 @@
 // questions colored by how With Habitat answered. Every number and sentence
 // comes from the run through narrate.js; nothing here is typed in.
 import { $, el, setText, clear, icon } from './dom.js';
-import { prepare, allowedCount, fastForwardFrom, FAST_FORWARD, AGENT_NAME } from './model.js';
+import { prepare, allowedCount, fastForwardFrom, FAST_FORWARD, AGENT_NAME, repeatsOf } from './model.js';
 import { plural } from './format.js';
 import { hueClass, abbrOf } from './states.js';
 import {
@@ -156,6 +156,33 @@ export function ownTime(items, finished, clockMs) {
   return { k: 'Per answer', v: avg < 50 ? '<0.1 s' : (avg / 1000).toFixed(1) + ' s' };
 }
 
+// An agent's status tag on a phone, where the two agents sit side by side: the state is left out (the question
+// line above says it), so "Q17 · Researched Texas" does not wrap to three lines. The tag's title keeps the
+// whole sentence.
+export function shortChip(text) {
+  return String(text || '')
+    .replace(/^(Q\d+ · )Researched .+$/, '$1Researched')
+    .replace(/^(Q\d+ · )Answered from the web$/, '$1From the web')
+    .replace(/^(Q\d+ · )Fresh research, on purpose$/, '$1Fresh, on purpose');
+}
+
+// What a lane's calls cut off by Stop are counted at: lib/live.js books a call that was sent and never
+// finished at the most it could cost, against the cap. It is not money known to be spent, so the panels
+// and the meter say it apart.
+export function cutOffUsd(lane) {
+  return ((lane && lane.items) || []).filter((i) => i.reached && i.half && i.half.costEstimated && i.half.status === 'error')
+    .reduce((a, i) => a + (isNum(i.costUsd) ? i.costUsd : 0), 0);
+}
+// "Spent on your key: $0.0004 · up to $0.72 more counted against the $3.00 cap for calls cut off"
+export function meterWords({ test, spentUsd, cutUsd = 0, capUsd = null, agentCapUsd = null }) {
+  const head = (test ? 'Spent in this test run' : 'Spent on your key') + ': ';
+  if (cutUsd > 0) {
+    return head + money(Math.max(0, spentUsd - cutUsd)) + ' · up to ' + money(cutUsd) + ' more counted against the '
+      + (isNum(capUsd) ? '$' + capUsd.toFixed(2) + ' ' : '') + 'cap for calls cut off';
+  }
+  return head + money(spentUsd) + (isNum(capUsd) ? ' of the $' + capUsd.toFixed(2) + ' cap' : isNum(agentCapUsd) ? ' · each agent stops at $' + agentCapUsd.toFixed(2) : '');
+}
+
 export function createDash({ center, announce, getOther, onEnded, onResults, onNext, onBack, onStop }) {
   const ag = {};
   for (const a of AGENTS) {
@@ -235,8 +262,9 @@ export function createDash({ center, announce, getOther, onEnded, onResults, onN
     setText(R.qtext, q ? q.text : questionsLine(mdl));
   }
 
+  const phoneQ = window.matchMedia ? window.matchMedia('(max-width: 760px)') : null;
   function setChip(node, text, tone, title) {
-    setText(node, text);
+    setText(node, phoneQ && phoneQ.matches ? shortChip(text) : text);
     if (tone) node.dataset.tone = tone; else delete node.dataset.tone;
     if (title) node.title = title; else node.removeAttribute('title');
   }
@@ -249,11 +277,16 @@ export function createDash({ center, announce, getOther, onEnded, onResults, onN
     if (R.clockK) setText(R.clockK, label);
   }
 
-  function drawAgent(a, { time, spentUsd, done, total, chip, tone, words, stopped, brain }) {
+  function drawAgent(a, { time, spentUsd, done, total, chip, tone, words, stopped, brain, cutUsd = 0 }) {
     const v = ag[a];
     setText(v.clockK, time.k);
     setText(v.clock, time.v);
-    setText(v.spent, money(spentUsd));
+    // a call cut off by Stop is counted against the cap at the most it could cost: said apart from what was
+    // spent, so a stopped agent never reads as having paid it
+    setText(v.spent, money(cutUsd > 0 ? Math.max(0, spentUsd - cutUsd) : spentUsd));
+    if (!v.cut) { v.cut = el('dd', { class: 'mt-cut', hidden: true }); v.spent.parentNode.append(v.cut); }
+    v.cut.hidden = !(cutUsd > 0);
+    if (cutUsd > 0) setText(v.cut, 'Up to ' + money(cutUsd) + ' more for the call cut off');
     setText(v.done, String(done));
     setText(v.of, '/' + total);
     // With Habitat's score as it builds: how many of its answers so far came from the brain
@@ -420,8 +453,12 @@ export function createDash({ center, announce, getOther, onEnded, onResults, onN
   function introSentence() {
     const n = m.questions.length;
     const start = startFacts().length;
+    // day two: how many of its questions day one asked word for word, counted from the two run files
+    const prior = isCarried(m) && getOther ? getOther(m) : null;
+    const rep = prior && !isCarried(prior) ? repeatsOf(prior, m) : null;
+    const mix = rep && rep.repeats ? ' (' + rep.repeats + ' asked on day one word for word, ' + rep.fresh + ' new or reworded)' : '';
     return isCarried(m)
-      ? 'Day two: the same team, ' + n + ' new questions. The brain starts with the ' + start + ' ' + plural(start, 'fact', 'facts') + ' day one filed.'
+      ? 'Day two: the same team, the next ' + n + ' questions' + mix + '. The brain starts with the ' + start + ' ' + plural(start, 'fact', 'facts') + ' day one filed.'
       : 'Day one: the same ' + n + ' questions for both agents. The brain starts empty.';
   }
 
@@ -483,7 +520,7 @@ export function createDash({ center, announce, getOther, onEnded, onResults, onN
   // The sentence for the moment the viewer jumped to (no history needed).
   function narrationAt(st) {
     if (simMs === null) return { text: introSentence(), tone: 'plain', n: null };
-    if (isOver(st)) { const e = endSentence(m, null, getOther && getOther(m)); return { ...e, n: null }; }
+    if (isOver(st)) { const e = endSentence(m, null, getOther && getOther(m), { boxed: true }); return { ...e, n: null }; }
     if (st.with.phase === 'working') { const s = withSentence(m, st.with.currentN); return { ...s, n: st.with.currentN, who: 'with' }; }
     if (st.without.phase === 'working') {
       const left = st.without.total - st.without.doneCount;
@@ -519,8 +556,15 @@ export function createDash({ center, announce, getOther, onEnded, onResults, onN
       for (const a of AGENTS) drawBars(m, a, simMs === null ? 0 : st[a].doneCount);
       setText($('sf-k'), soFarLabel(sf, ended ? (isCarried(m) ? 'Day two' : 'Day one') : null));
     }
-    R.play.replaceChildren(playing ? pauseIcon : playIcon);
-    R.play.setAttribute('aria-label', playing ? 'Pause' : 'Play');
+    drawPlay();
+  }
+  // The icon is swapped only when the state changes: replacing the element under a pressed mouse every
+  // frame meant the press and the release landed on different elements, and the click never fired.
+  function drawPlay() {
+    const want = playing ? pauseIcon : playIcon;
+    if (R.play.firstChild !== want || R.play.childNodes.length !== 1) R.play.replaceChildren(want);
+    const label = playing ? 'Pause' : 'Play';
+    if (R.play.getAttribute('aria-label') !== label) R.play.setAttribute('aria-label', label);
     R.play.classList.toggle('is-playing', playing);
   }
 
@@ -629,7 +673,7 @@ export function createDash({ center, announce, getOther, onEnded, onResults, onN
     queue = [];
     withShown = null;
     center.setVisible(visibleFactIds(m, statesAt(m, simMs, null).with.doneCount));
-    const e = endSentence(m, null, getOther && getOther(m));
+    const e = endSentence(m, null, getOther && getOther(m), { boxed: true });
     say({ text: e.text, tone: e.tone, n: null }, true);
     showEnd({ next: dayTwoAfter(m) });
     if (onEnded) onEnded({ mode: 'replay', model: m });
@@ -946,11 +990,11 @@ export function createDash({ center, announce, getOther, onEnded, onResults, onN
         words = ls ? ls.words : '';
       } else {
         chip = L.stopped ? 'Stopped' : L.failed ? 'Stopped by an error' : 'Starting';
-        words = a === 'with' ? 'Asks the brain first. Researches only what is missing.' : 'Researches every question on the web. Keeps nothing.';
+        words = a === 'with' ? 'Asks the brain first. Researches only what is missing.' : 'Researches every question. Keeps nothing.';
       }
       const brain = a === 'with' ? lane.items.filter((i) => i.reached && i.fromMemory).length : null;
       const time = ownTime(lane.items.filter((i) => i.reached), total > 0 && answered >= total && !!A.endAt, Math.max(0, clockMs));
-      drawAgent(a, { time, spentUsd: spent, done: answered, total, brain, chip, tone, words });
+      drawAgent(a, { time, spentUsd: spent, done: answered, total, brain, chip, tone, words, cutUsd: over ? cutOffUsd(lane) : 0 });
     }
     // the race clock, once: wall time since both agents started
     drawClock(L.t0 ? Math.max(0, (over ? L.endAt || t : t) - L.t0) : 0, 'Time');
@@ -977,7 +1021,8 @@ export function createDash({ center, announce, getOther, onEnded, onResults, onN
     const agentsUsd = AGENTS.reduce((s, a) => s + Math.max(laneSpent(L.model.lanes[a]), L.agents[a].spentEvent), 0);
     const spentAll = Math.max(agentsUsd, L.totalUsd || 0);
     const cap = L.totalCap || null;
-    setText(R.meter, (L.test ? 'Spent in this test run' : 'Spent on your key') + ': ' + money(spentAll) + (isNum(cap) ? ' of the $' + cap.toFixed(2) + ' cap' : isNum(L.capUsd) ? ' · each agent stops at $' + L.capUsd.toFixed(2) : ''));
+    const cutAll = over ? AGENTS.reduce((s, a) => s + cutOffUsd(L.model.lanes[a]), 0) : 0;
+    setText(R.meter, meterWords({ test: L.test, spentUsd: spentAll, cutUsd: cutAll, capUsd: cap, agentCapUsd: L.capUsd }));
   }
 
   function liveFocus(n) {
@@ -1021,7 +1066,7 @@ export function createDash({ center, announce, getOther, onEnded, onResults, onN
       // the error stays on screen, said plainly; the results cover only what both agents answered
       if (both) showEnd({ results: true });
     } else {
-      const e = endSentence(final, null, null);
+      const e = endSentence(final, null, null, { boxed: true });
       const text = wasStopped || !complete ? e.text.replace(/^Done\b/, 'Stopped') : e.text;
       setNarr(text, e.tone);
       if (both || complete) showEnd({ next: complete && !wasStopped ? (L.session.next || null) : null });

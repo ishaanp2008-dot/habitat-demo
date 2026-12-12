@@ -142,19 +142,26 @@ function askButton(box, panel, label, title) {
   return q;
 }
 
-// "100% accurate", with "vs 97.5% without Habitat" under it. Never "100% vs 100%": the
-// same share reads "same as without Habitat". The grader's definition is one click away.
-function accuracyItem(acc, def, box) {
+// "100% accurate", with "0 wrong in 80 answers" under it: With Habitat's own count, from the grader. The other
+// agent's share is not set against it here: its 2 incomplete answers came from web research on questions both
+// agents researched, so the gap is not the brain's doing (the results show both agents and say so). Only if
+// With Habitat were less accurate does the opening say so, with the other agent's share. Never "100% vs 100%".
+// The grader's definition is one click away.
+export function accuracyLine(acc) {
   const w = sharePct(acc.with.pct);
-  const wo = sharePct(acc.without.pct);
-  const same = w === wo;
-  const worse = !same && acc.with.pct < acc.without.pct;
+  const worse = sharePct(acc.without.pct) !== w && acc.with.pct < acc.without.pct;
+  return {
+    pct: w, worse,
+    sub: worse ? 'vs ' + sharePct(acc.without.pct) + ' without Habitat' : acc.with.wrong + ' wrong in ' + acc.with.answers + ' ' + plural(acc.with.answers, 'answer', 'answers'),
+  };
+}
+function accuracyItem(acc, def, box) {
+  const a = accuracyLine(acc);
   const q = askButton(box, def, 'How accuracy is graded');
-  return el('li', { class: 'pf-acc ' + (worse ? 'pf-coral' : 'pf-mint'), title: acc.definition || null },
-    el('b', { text: w }),
+  return el('li', { class: 'pf-acc ' + (a.worse ? 'pf-coral' : 'pf-mint'), title: acc.definition || null },
+    el('b', { text: a.pct }),
     el('span', { class: 'pf-k' }, 'accurate', q),
-    same ? el('span', { class: 'pf-vs', text: 'same as without Habitat' })
-      : el('span', { class: 'pf-vs' }, 'vs ', el('em', { text: wo }), ' without Habitat'));
+    el('span', { class: 'pf-vs', text: a.sub }));
 }
 
 // The definition and the counts behind the accuracy number, in plain words. An answer that was neither right
@@ -206,7 +213,7 @@ export function fillHeroProof({ box, list, cap }, models) {
     const cut = parts.findIndex((x) => x && x.dot);
     ws.title = sentence;
     ws.replaceChildren(el('i', { 'aria-hidden': 'true' }), el('span', { class: 'ws-t' },
-      el('span', { class: 'ws-a' }, ...parts.slice(0, cut).map(node)), node(parts[cut]), ' ',
+      el('span', { class: 'ws-a' }, ...parts.slice(0, cut).map(node)), ' ', node(parts[cut]), ' ',
       el('span', { class: 'ws-b' }, ...parts.slice(cut + 1).map(node), ' ',
         askButton(box, pmDef, 'What a plain memory would have answered', sentence))));
   } else ws.replaceChildren(el('i', { 'aria-hidden': 'true' }), ...parts.map(node));

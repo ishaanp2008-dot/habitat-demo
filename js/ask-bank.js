@@ -13,7 +13,6 @@ import { itemOf } from './narrate.js';
 import { reuseOf } from './compare.js';
 
 const isNum = (x) => typeof x === 'number' && Number.isFinite(x);
-const avg = (xs) => (xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : null);
 export const normText = (t) => String(t || '').toLowerCase().replace(/[?.!\s]+$/, '').replace(/\s+/g, ' ').trim();
 
 // The rules the recorded questions ask about. test: a question about this rule only; fact: the words a
@@ -26,6 +25,68 @@ export const TOPICS = [
   { id: 'ce', label: 'Adjuster education', test: (t) => /continuing education/i.test(t), fact: /\bhours?\b/i },
 ];
 export const topicOf = (t) => TOPICS.find((x) => x.test(t)) || null;
+
+// ---- "From the brain" only for the rule asked --------------------------------------------
+// The lookup (lib/recall.js) finds the facts whose words match; a question typed in new words can match
+// a fact about another rule of the same state ("confirm it got my claim" against an education rule) or a
+// special case of the right rule (the death-case limits for "minimum liability coverage"). So a typed
+// question is shown as answered from the brain only when a fact the lookup found states the rule the
+// question asks, and is not a special case the question does not name; that fact leads. Otherwise the
+// answer is the lookup's own "Closest on file" path. Errs toward "closest", never toward a wrong answer.
+// q: the words that ask for a rule. fact: the words a fact uses to state that rule (its own clause, not a
+// passing mention: "unless the insurer pays the claim" in an acknowledgment rule is not the rule to pay).
+export const RULES_ASKED = [
+  { id: 'ack', q: /acknowledg|\breceipt\b|\bconfirm\w*\b[^?]*\b(?:got|gets|recei\w*)\b/i, fact: /acknowledg/i },
+  { id: 'decide', q: /\baccept\w*|\breject\w*|\bden(?:y|ies|ied|ial)\b|\bdecid\w*|\bdecision\b|\bapprov\w*/i,
+    fact: /\baccept(?:s|ed)?\s+or\s+(?:reject|den)\w*|\bpay or deny\b|\b(?:reject|deny)\s+(?:a|the)\s+claim\b/i },
+  { id: 'pay', q: /\bpa(?:y|ys|id|ying|yment)\b/i, fact: /\b(?:must|to)\s+pay\b|\bpay or deny\b/i },
+  { id: 'um', q: /\b(?:un|under)insured\b/i, fact: /\b(?:un|under)insured\b/i },
+  { id: 'limits', q: /\bliabilit\w*|\bbodily injury\b|\bproperty damage\b|\b(?:auto|car|vehicle|driver)s?\b[^?]*\b(?:coverage|insurance|limits?|minimum)\b|\bminimum (?:coverage|limits?)\b/i,
+    fact: /\$\s?\d|\b\d{2,3}\/\d{2,3}\b/ },
+  { id: 'ce', q: /continuing education|\bce\b|\bhours?\b|\bcredits?\b|\bcourses?\b|\btraining\b/i, fact: /continuing education|\bhours?\b/i },
+];
+// Special cases a fact can be about: an exception, an extension, another case. Such a fact answers only a
+// question that names its case. "Not an eligible surplus lines insurer" names the rule's own case.
+export const SPECIAL_CASES = [
+  { fact: /\bsurplus lines\b/i, q: /surplus/i },
+  { fact: /\barson\b/i, q: /\barson\b|\bfire\b|\bsuspect/i },
+  { fact: /\bcatastroph\w*|\bnatural disaster/i, q: /catastroph|disaster|hurricane|storm|weather|flood/i },
+  { fact: /\bmore time\b/i, q: /more time|extension|\bextend|longer than|\bdelay/i },
+  { fact: /\bresults? in (?:a )?death\b/i, q: /\bdeath\b|\bdies\b|\bdied\b|\bfatal|\bkilled\b/i },
+  { fact: /\bto an agent\b/i, q: /\bagent\b/i },
+  { fact: /\bnot in writing\b/i, q: /\bwrit|\boral\b|\bverbal\b|\bphone\b|\brecord/i },
+  { fact: /\bclassroom\b/i, q: /classroom|\b20 years\b|\btwenty years\b/i },
+];
+const OWN_CASE = /\b(?:not|non|other than)[\s-]+(?:an?\s+)?(?:eligible\s+)?surplus lines\b(?:\s+insurers?)?/gi;
+export function rulesAsked(text) {
+  const t = String(text || '');
+  const ids = RULES_ASKED.filter((x) => x.q.test(t));
+  return ids.some((x) => x.id === 'um') ? ids.filter((x) => x.id !== 'limits') : ids;
+}
+// Does this fact state a rule the question asks, and only a case the question names?
+export function statesRuleAsked(text, fact) {
+  const claim = String((fact && fact.claim) || '');
+  const asked = rulesAsked(text);
+  if (!claim || !asked.length || !asked.some((x) => x.fact.test(claim))) return false;
+  const own = claim.replace(OWN_CASE, ' ');
+  return !SPECIAL_CASES.some((c) => c.fact.test(own) && !c.q.test(String(text || '')));
+}
+// r: one lookup result (HabitatRecall.ask). An answer found by the lookup ("on_file") keeps its kind only
+// when one of its facts states the rule asked; that fact is shown first. Otherwise it becomes the lookup's
+// "closest" kind with the same facts, said as not answering the question. Recorded answers asked before
+// ("on_file_exact") are the run's own answers to that question and are left as they are.
+export function onRuleAsked(r, text) {
+  if (!r || r.kind !== 'on_file') return r;
+  const facts = (r.facts || []).filter(Boolean);
+  // a question that names a case ("when someone dies", "a surplus lines insurer") is answered by that case
+  const named = SPECIAL_CASES.filter((c) => c.q.test(String(text || '')));
+  const ofCase = (f) => named.some((c) => c.fact.test(String(f.claim || '').replace(OWN_CASE, ' ')));
+  let i = named.length ? facts.findIndex((f) => statesRuleAsked(text, f) && ofCase(f)) : -1;
+  if (i < 0) i = facts.findIndex((f) => statesRuleAsked(text, f));
+  if (i === 0) return r;
+  if (i > 0) return { ...r, facts: [facts[i], ...facts.slice(0, i), ...facts.slice(i + 1)] };
+  return { ...r, kind: 'closest', closest: facts[0] || null, note: 'Closest on file. It does not answer this question.' };
+}
 
 // New wordings for a rule, none of them a recorded question. {S} is the state's name, {aS} "a Texas"
 // or "an Ohio".
@@ -48,7 +109,7 @@ export function swapState(text, fromLabel, toLabel) {
 const TRAP_STATES = ['michigan', 'new_jersey', 'washington', 'north_carolina', 'colorado', 'nevada', 'virginia', 'massachusetts', 'tennessee', 'oregon'];
 
 const BRAIN = new Set(['on_file', 'on_file_exact']);
-const ask = (rec, t) => { try { return rec.ask(t); } catch (e) { return null; } };
+const ask = (rec, t) => { try { return onRuleAsked(rec.ask(t), t); } catch (e) { return null; } };
 
 // rec: HabitatRecall, already loaded with the brain. texts: every recorded question, in order.
 // contexts: the brain's states [{ id, label }]. facts: the brain's facts (for which states hold any).
@@ -157,40 +218,37 @@ export function askBank(rec, texts, contexts, facts) {
 
 // ---- the gap -----------------------------------------------------------------------------
 
-// days: [{ model }], the recorded days in order. brain: one answer from the brain in the recorded run
-// (compare.js reuseOf: every question With Habitat answered from the brain, its small-model check
-// included). web: Without Habitat's research, on average over every question it answered, and for each
-// question the first time it was asked.
+// days: [{ model }], the recorded days in order. One basis for both sides, so the two figures compare
+// like with like: every question With Habitat answered from the brain in the recorded run (compare.js
+// reuseOf), With Habitat's recorded average on those questions against Without Habitat's research of the
+// same questions. free: how many of those brain answers cost $0 (an exact repeat, no model call); the
+// rest paid for the small-model check that confirms the match.
 export function gapBasis(days) {
   const list = (days || []).filter((d) => d && d.model);
   const reuse = reuseOf(list);
-  const all = [];
-  const byText = new Map();
-  list.forEach(({ model }, day) => {
-    for (const q of model.questions) {
-      const it = itemOf(model, 'without', q.n);
-      if (!it || !it.reached || !it.ok || !isNum(it.costUsd) || !isNum(it.ms)) continue;
-      all.push(it);
-      const k = normText(q.text);
-      if (!byText.has(k)) byText.set(k, { usd: it.costUsd, ms: it.ms, day, n: q.n });
+  let zero = 0;
+  for (const { model } of list) {
+    for (const it of model.lanes.with.items) {
+      if (!it.reached || !it.ok || it.outcomeKey !== 'on_file') continue;
+      const wo = itemOf(model, 'without', it.n);
+      if (wo && wo.reached && wo.ok && it.costUsd === 0) zero++;
     }
-  });
+  }
   return {
-    brain: { usd: reuse.reuseUsd, ms: reuse.reuseMs, n: reuse.n },
-    web: { usd: avg(all.map((i) => i.costUsd)), ms: avg(all.map((i) => i.ms)), n: all.length },
-    byText,
+    brain: { usd: reuse.reuseUsd, ms: reuse.reuseMs, n: reuse.n, free: zero },
+    web: { usd: reuse.researchUsd, ms: reuse.researchMs, n: reuse.n },
   };
 }
 
-// The gap for one question: the same question's recorded research when it was asked, otherwise the
-// average. Multiples and the per-1,000 figures are worked out here, never typed in.
+// The gap: the same recorded averages for every question asked here (a single question's cost against an
+// average would not compare like with like). Multiples and the per-1,000 figures are worked out here,
+// never typed in.
 export function gapOf(basis, text) {
-  if (!basis || !basis.brain || !isNum(basis.brain.usd) || !isNum(basis.brain.ms) || !basis.web || !isNum(basis.web.usd)) return null;
-  const same = basis.byText.get(normText(text)) || null;
-  const web = same ? { usd: same.usd, ms: same.ms } : { usd: basis.web.usd, ms: basis.web.ms };
+  if (!basis || !basis.brain || !isNum(basis.brain.usd) || !isNum(basis.brain.ms) || !basis.web || !isNum(basis.web.usd) || !isNum(basis.web.ms)) return null;
+  const web = { usd: basis.web.usd, ms: basis.web.ms };
   const brain = { usd: basis.brain.usd, ms: basis.brain.ms };
   return {
-    brain, web, same: !!same, day: same ? same.day : null, brainN: basis.brain.n, webN: basis.web.n,
+    brain, web, n: basis.brain.n, free: basis.brain.free,
     costX: brain.usd > 0 ? web.usd / brain.usd : null,
     timeX: brain.ms > 0 ? web.ms / brain.ms : null,
     per1000: { brain: brain.usd * 1000, web: web.usd * 1000 },

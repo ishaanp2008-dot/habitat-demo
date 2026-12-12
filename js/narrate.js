@@ -3,7 +3,7 @@
 // template filled with the step's own state, facts and numbers; nothing here
 // is canned text that could disagree with the data.
 import { stateAt, allowedCount, comparisonOf } from './model.js';
-import { plural, listWords } from './format.js';
+import { plural, listWords, article } from './format.js';
 import { abbrOf, nameOf } from './states.js';
 
 const isNum = (x) => typeof x === 'number' && Number.isFinite(x);
@@ -167,10 +167,10 @@ export function withSentence(model, n) {
     const owners = refusedOwners(model, h.refused);
     const count = (h.refused || []).length;
     // two states are named; more are counted (the agent's chip names them all by code)
-    const rule = owners.length > 2 ? 'Rules from ' + owners.length + ' other states match' : listWords(owners) + ' ' + plural(count, 'rule matches', 'rules match');
-    const what = owners.length ? (count === 1 ? 'A ' + rule : rule) : 'A rule from another state matches';
+    const rule = owners.length > 2 ? owners.length + ' other states’ rules match' : listWords(owners) + ' ' + plural(count, 'rule matches', 'rules match');
+    const what = owners.length ? (count === 1 ? article(rule, true) : rule) : 'A rule from another state matches';
     const where = state || 'another state';
-    return { text: what + ' the words, but this is ' + where + '. Set aside; ' + where + ' researched.', tone: 'warn', k };
+    return { text: what + ' the words, but this is ' + where + '. The agent researches ' + where + ' instead.', tone: 'warn', k };
   }
   if (k === 'fresh') return { text: 'Asks for the latest, so the brain is skipped on purpose: fresh research.', tone: 'web', k };
   return null;
@@ -218,8 +218,9 @@ export function isCarried(model) {
 }
 
 // The last sentence. Says plainly when With Habitat cost more. other: the
-// other day's run, when the page has it, for the day-two clause.
-export function endSentence(model, capUsd, other) {
+// other day's run, when the page has it, for the day-two clause. boxed: the So far box beside it
+// already shows the percents, so a saving is said as what the brain did instead (no number twice).
+export function endSentence(model, capUsd, other, { boxed = false } = {}) {
   const h = headline(model);
   const w = h.w;
   const wo = h.wo;
@@ -239,13 +240,22 @@ export function endSentence(model, capUsd, other) {
   // a saving that rounds to 0% is said as what it is, not "0% less"
   if (Math.round(cheaper) === 0) return { text: 'Done. Both agents spent about the same, ' + money(w) + ' and ' + money(wo) + '.' + scope, tone: 'plain' };
   let tail = '';
-  if (isCarried(model)) tail = ' The brain started with what day one filed.';
+  if (isCarried(model)) tail = boxed ? '' : ' The brain started with what day one filed.';
   else if (other && isCarried(other)) {
     // the break between the days: what day one left on the brain, and that day two starts from it
     const filed = (model.run.facts || []).filter((f) => f && Number.isInteger(f.filedAtStep) && f.filedAtStep > 0).length;
     if (filed) tail = ' The brain filed ' + filed + ' ' + plural(filed, 'fact', 'facts') + '. Day two starts from ' + (filed === 1 ? 'it.' : 'them.');
   }
+  if (boxed) return { text: 'Done.' + scope + (tail || brainWords(model)), tone: 'brain' };
   return { text: 'Done. With Habitat cost ' + pctSaved(cheaper, w) + ' less' + fast + '.' + scope + tail, tone: 'brain' };
+}
+// What the brain did over the run, from its facts: carried over and filed here.
+function brainWords(model) {
+  const facts = (model.run.facts || []).filter(Boolean);
+  const filed = facts.filter((f) => Number.isInteger(f.filedAtStep) && f.filedAtStep > 0).length;
+  const start = facts.length - filed;
+  if (isCarried(model) && start) return ' The brain started with ' + start + ' ' + plural(start, 'fact', 'facts') + ' from day one' + (filed ? ' and filed ' + filed + ' more.' : '.');
+  return filed ? ' The brain filed ' + filed + ' ' + plural(filed, 'fact', 'facts') + '.' : '';
 }
 
 // ---- Agent panels ---------------------------------------------------------------------
@@ -259,7 +269,7 @@ export function searchesSoFar(lane, doneCount, includeCurrent) {
 // The chip and the words under the stats for one agent at one moment.
 export function agentStatus(model, agent, st) {
   const lane = model.lanes[agent];
-  if (st.phase === 'waiting') return { chip: 'Idle', tone: '', words: agent === 'with' ? 'Asks the brain first. Researches only what is missing.' : 'Researches every question on the web. Keeps nothing.' };
+  if (st.phase === 'waiting') return { chip: 'Idle', tone: '', words: agent === 'with' ? 'Asks the brain first. Researches only what is missing.' : 'Researches every question. Keeps nothing.' };
   if (st.phase === 'capped') {
     return st.stopKind === 'applied'
       ? { chip: 'Stopped by the cap', tone: 'warn', words: 'Stopped after question ' + st.stopAfterN + '. The next answer would pass the cap.' }

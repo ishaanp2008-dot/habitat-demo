@@ -90,10 +90,11 @@ function how(center, reduced, start) {
 
 // ---- Why it matters: the recorded run, question by question ------------------------------
 // One row per recorded day: With Habitat's answers in the order asked (from the brain, half
-// from the brain, researched on the web), how many came from the brain, and what the day cost
+// from the brain, researched on the web, or researched after another state's rule was set aside: the same four
+// kinds and colors as the run's strip and the results), how many came from the brain, and what the day cost
 // each agent (the same comparison as the results: the questions both answered). Pure; null for
 // test data or when a figure is missing.
-const CELL = { on_file: 'is-brain', half_on_file: 'is-half' };
+const CELL = { on_file: 'is-brain', half_on_file: 'is-half', not_reused: 'is-warn' };
 const ANSWERED = new Set([undefined, 'answered', 'ok']);
 export function whyRows(days) {
   const list = (days || []).filter((d) => d && d.model);
@@ -109,6 +110,8 @@ export function whyRows(days) {
       cells,
       questions: steps.length,
       fromBrain: cells.filter((c) => c === 'is-brain' || c === 'is-half').length,
+      // the half answers among them, said as the results' day tiles say them ("27/40 from the brain · 5 half")
+      half: cells.filter((c) => c === 'is-half').length,
       withUsd: h.w,
       withoutUsd: h.wo,
     });
@@ -130,12 +133,12 @@ function why(days, reduced) {
     box.append(el('div', { class: 'fd' },
       el('p', { class: 'fd-day', text: r.label }),
       el('ol', { class: 'fill-row', 'aria-hidden': 'true' }, cells),
-      el('p', { class: 'fd-n' }, el('b', { text: String(r.fromBrain) }), el('span', { text: 'of ' + r.questions + ' from the brain' })),
+      el('p', { class: 'fd-n' }, el('b', { text: String(r.fromBrain) }), el('span', { text: 'of ' + r.questions + ' from the brain' + (r.half ? ' · ' + r.half + ' half' : '') })),
       el('p', { class: 'fd-c' }, el('b', { text: usd2(r.withUsd) }), el('span', { text: 'vs ' + usd2(r.withoutUsd) + ' without Habitat' }))));
   }
   if (say) {
     say.textContent = 'Measured on the recorded run. ' + rows.map((r) => r.label + ': ' + r.fromBrain + ' of ' + r.questions + ' '
-      + plural(r.questions, 'answer', 'answers') + ' from the brain; With Habitat cost ' + usd2(r.withUsd) + ', Without Habitat ' + usd2(r.withoutUsd) + '.').join(' ');
+      + plural(r.questions, 'answer', 'answers') + ' from the brain' + (r.half ? ' (' + r.half + ' of them half)' : '') + '; With Habitat cost ' + usd2(r.withUsd) + ', Without Habitat ' + usd2(r.withoutUsd) + '.').join(' ');
   }
   fig.hidden = false;
   // the cells fill in, left to right, the first time the figure comes into view

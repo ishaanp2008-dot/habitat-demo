@@ -1,6 +1,6 @@
 // Pure functions over a run file (see demo/CONTRACT.md). No DOM in here, so
 // demo/dev/page-model.test.js can check every number and sentence the page shows.
-import { usd4, usd2, secs, secsSaid, usdSaid, pct1, speedText, plural, listWords } from './format.js';
+import { usd4, usd2, secs, secsSaid, usdSaid, pct1, speedText, plural, listWords, article } from './format.js';
 
 export const AGENTS = ['without', 'with'];
 export const AGENT_NAME = { without: 'Without Habitat', with: 'With Habitat' };
@@ -336,7 +336,7 @@ function refusedWords(model, refused) {
   if (!owners) return { matched: 'A fact on file for another state matched.', kept: 'another state’s fact', many: false, owners: 'another state' };
   return many
     ? { matched: 'Facts on file for ' + owners + ' matched.', kept: 'facts about ' + owners, many, owners }
-    : { matched: 'A ' + owners + ' fact matched.', kept: 'a ' + owners + ' fact', many, owners };
+    : { matched: article(owners, true) + ' fact matched.', kept: article(owners) + ' fact', many, owners };
 }
 
 // ---- Why this is not a cache, in this run's own numbers ---------------------------
@@ -959,6 +959,16 @@ export function memoryStartWords(memoryAtStart, titleOf) {
   return /^carried over/.test(m) ? 'with what an earlier run filed' : null;
 }
 
+// How many of a later run's questions were asked word for word in an earlier run, from the two run files.
+// { repeats, fresh, n }: fresh counts the new questions and the ones asked in other words.
+export function repeatsOf(earlier, later) {
+  const qs = (x) => (x && Array.isArray(x.questions) ? x.questions : []);
+  const mine = new Set(qs(earlier).map((q) => sameText(q.text)));
+  const n = qs(later).length;
+  const repeats = qs(later).filter((q) => mine.has(sameText(q.text))).length;
+  return { repeats, fresh: n - repeats, n };
+}
+
 // What "Run it again" says about the next run, from the two run files.
 export function againWords(current, next, titleOf) {
   const title = (next && next.title) || 'the next run';
@@ -987,7 +997,10 @@ export function sourcesHeading(basis) {
 export function factSourceWords(source) {
   const s = source || {};
   const where = s.domain || s.title || '';
-  if (s.basis === 'none' || (!where && !s.basis)) return s.kind === 'model' || s.basis === 'none' ? 'No outside source: written by the small model' : 'No source recorded';
+  // "small model" only for a gap fill (kind model). A research fact with no source (basis none, kind web) was
+  // written by the research model without a web search, so it says only that no source was recorded.
+  if (s.kind === 'model') return 'No outside source: written by the small model';
+  if (s.basis === 'none' || (!where && !s.basis)) return 'No source recorded';
   if (s.basis === 'cited') return 'Cited for this fact: ' + where;
   if (s.basis === 'answer-cited') return 'A page the same answer cited, not matched to this fact: ' + where;
   if (s.basis === 'returned') return 'First page the search returned, not checked: ' + where;

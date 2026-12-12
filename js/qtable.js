@@ -11,7 +11,7 @@
 import { el, clear } from './dom.js';
 import { usdCell, secsCard, incomplete, gradedFigure } from './compare.js';
 import { abbrOf, hueClass, nameOf } from './states.js';
-import { plural } from './format.js';
+import { plural, listWords } from './format.js';
 
 const MARK_WORDS = { brain: 'From the brain', half: 'Half from the brain', web: 'Researched', warn: 'Wrong state set aside', none: 'Not answered' };
 const BASIS = {
@@ -67,8 +67,12 @@ function inline(text) {
   const parts = String(text).split(/\*\*(.+?)\*\*/g);
   return parts.map((s, i) => (i % 2 ? el('b', { text: s }) : s));
 }
-function rich(text) {
-  return textBlocks(text).map((b) => (b.type === 'list'
+// An answer as elements: paragraphs, bullet lists and bold, every character set as text (never as HTML).
+// An answer that is one bullet and nothing else is a paragraph: a lone "• " says nothing.
+export function rich(text) {
+  const blocks = textBlocks(text);
+  if (blocks.length === 1 && blocks[0].type === 'list' && blocks[0].items.length === 1) return [el('p', { class: 'rt-p' }, inline(blocks[0].items[0]))];
+  return blocks.map((b) => (b.type === 'list'
     ? el('ul', { class: 'rt-ul' }, b.items.map((t) => el('li', {}, inline(t))))
     : el('p', { class: 'rt-p' }, inline(b.text))));
 }
@@ -142,7 +146,7 @@ function withSide(r, model, days) {
   if (r.refused.length) {
     const owners = [...new Set(r.refused.map((x) => x.state))];
     const det = el('details', { class: 'aside' },
-      el('summary', {}, el('i', { 'aria-hidden': 'true' }), 'Set aside: ' + r.refused.length + ' ' + owners.join(' and ') + ' ' + plural(r.refused.length, 'fact', 'facts') + ' matched the words, wrong state'),
+      el('summary', {}, el('i', { 'aria-hidden': 'true' }), 'Set aside, wrong state: ' + r.refused.length + ' ' + plural(r.refused.length, 'fact', 'facts') + ' from ' + listWords(owners) + ' matched the words'),
       el('ul', { class: 'facts' }, r.refused.map((x) => el('li', { class: 'fact is-aside' },
         el('span', { class: 'st-code ' + hueClass(x.contextId, model.run.contexts) }, abbrOf(x.contextId)), el('span', { class: 'fact-t', text: x.claim })))));
     box.append(det);

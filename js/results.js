@@ -14,7 +14,7 @@ import { $, el, clear } from './dom.js';
 import { plural } from './format.js';
 import { headline, pctWhole, isCarried, markOf } from './narrate.js';
 import { overallOf, cacheOf, reuseOf, seriesOf, gradeTotals, accuracyText, accuracyNote, rowsOf, filtersOf, applyFilter, incomplete, plainTileOf, usdCard, usdFine, secsCard, pctCard, usdTicks } from './compare.js';
-import { plainOfModels, plainSentence } from './plainmemory.js';
+import { plainOfModels, plainCaption } from './plainmemory.js';
 import { renderRows } from './qtable.js';
 
 const isNum = (x) => typeof x === 'number' && Number.isFinite(x);
@@ -62,6 +62,16 @@ export function resultsSub(days) {
     + (first ? capital(days[0].label.toLowerCase()) + ', from an empty brain: ' + first + '.' : '');
 }
 const capital = (s) => s.charAt(0).toUpperCase() + s.slice(1);
+// For screen readers under the results title: where the brain started, with no figure (each day's figures
+// are in the day tiles, the overall ones in the cards; a figure is said in at most two places).
+export function resultsNote(days) {
+  if (!days.length) return '';
+  const last = days[days.length - 1].model;
+  if (days.length < 2) return isCarried(last) ? 'The brain started with what an earlier run filed.' : 'The brain started empty and filled up as the agent worked.';
+  return isCarried(last)
+    ? capital(days[0].label.toLowerCase()) + ' started from an empty brain; ' + days[days.length - 1].label.toLowerCase() + ' started with the brain ' + days[0].label.toLowerCase() + ' filled.'
+    : capital(days[0].label.toLowerCase()) + ' started from an empty brain.';
+}
 
 // "Two days, 80 claims questions" / "One run, 6 claims questions": what the numbers cover.
 export function scopeTitle(days) {
@@ -113,30 +123,29 @@ export function metricsOf(days, grade) {
   return out;
 }
 
+// The accuracy card, honestly: when every answer Without Habitat did not get right was on a question With
+// Habitat also researched on the web (the same model and search tool, so the brain had no part in it), the
+// gap between the two shares is not the brain's doing. Then the card shows no "vs" and no winning color: one
+// figure in a neutral tone, both agents' counts in the bars, and the note says where those answers came from.
+// x: the 'right' item of metricsOf; rows: rowsOf() with grades. Pure.
+export function fairAccuracy(x, rows) {
+  if (!x || x.key !== 'right' || !x.other) return x;
+  const graded = (rows || []).filter((r) => r.grade && r.grade.with && r.grade.without);
+  const missed = graded.filter((r) => r.grade.without.verdict !== 'right');
+  const withMissed = graded.filter((r) => r.grade.with.verdict !== 'right');
+  if (!missed.length || withMissed.length) return x;
+  const researched = missed.filter((r) => r.kind === 'web' || r.kind === 'warn');
+  if (researched.length !== missed.length) return x;
+  const n = missed.length;
+  const where = (n === 1 ? 'It came' : n === 2 ? 'Both came' : 'All ' + n + ' came') + ' from web research, on '
+    + plural(n, 'a question', 'questions') + ' With Habitat also researched on the web.';
+  return { ...x, other: null, tone: 'even', fair: true, note: (x.note ? x.note + ' ' : '') + where };
+}
+
 // "same as without Habitat, 6 of 6 each" (or each agent's count when they answered a different number).
 export function sameWords(w, wo) {
   const each = w.right === wo.right && w.answers === wo.answers;
   return 'same as without Habitat, ' + (each ? w.right + ' of ' + w.answers + ' each' : w.right + ' of ' + w.answers + ' and ' + wo.right + ' of ' + wo.answers);
-}
-
-// The start screen's result, before anything is chosen: every day of the recorded run together.
-// { questions, days, items: [{ key, value, word, other?, same? }] }: cheaper, faster, accurate
-// (with Without Habitat's accuracy beside it, or "same as without Habitat" when the two are the
-// same). The same figures as the results' three numbers.
-export function provedOf(days) {
-  const o = overallOf(days);
-  const grades = gradesFor(days);
-  const g = grades ? gradeTotals(grades) : null;
-  const items = [];
-  if (isNum(o.cheaperPct)) items.push({ key: 'cost', value: pctPaid(o.cheaperPct, o.withUsd), word: o.cheaperPct < 0 ? 'more expensive' : 'cheaper', loss: o.cheaperPct < 0 });
-  if (isNum(o.fasterPct)) items.push({ key: 'time', value: pctPaid(o.fasterPct, o.withMs), word: o.fasterPct < 0 ? 'slower' : 'faster', loss: o.fasterPct < 0 });
-  if (g) {
-    const a = accuracyText(g.with.right, g.with.answers);
-    const b = accuracyText(g.without.right, g.without.answers);
-    const even = a === b;
-    items.push({ key: 'right', value: a, word: 'accurate', other: even ? null : b, even, same: even ? sameWords(g.with, g.without) : null, loss: !even && isNum(g.with.pct) && isNum(g.without.pct) && g.with.pct < g.without.pct });
-  }
-  return { questions: o.questions, days: days.length, items };
 }
 
 // The quiet line under the numbers: brain answers checked against fresh research (and, when some
@@ -155,11 +164,12 @@ export function proofOf(days, rows) {
     // settled: every answer that differed was graded, and both agents' answers were right (the grader
     // grades the law's main figure, so the two gave the same main figure and differed in the fine print)
     const settled = missed > 0 && differ.length === missed && graded.length === missed && bothRight === missed;
-    out.push({ key: 'match', ok: missed === 0 || settled, text: o.matched + ' of ' + o.checked + ' brain ' + plural(o.checked, 'answer', 'answers') + ' matched fresh research', missed });
+    out.push({ key: 'match', ok: missed === 0 || settled, text: (missed === 0 && o.checked > 1 ? 'All ' : '') + o.matched + ' brain ' + plural(o.matched, 'answer', 'answers') + ' matched fresh research', missed });
     if (missed) {
+      const other = missed === 1 ? 'The other brain answer differed from fresh research' : 'The other ' + missed + ' brain answers differed from fresh research';
       const text = settled
-        ? 'The other ' + missed + ' differed in fine print only: the same main figure, both graded right'
-        : 'The other ' + missed + ' differed from fresh research' + (withWrong ? ', ' + withWrong + ' graded wrong' : '');
+        ? other + (missed === 1 ? '; it was graded right, and so was the research' : '; all ' + missed + ' were graded right, and so was the research')
+        : other + (withWrong ? '; ' + withWrong + ' graded wrong' : '');
       out.push({ key: 'differ', ok: settled, note: true, text, filter: 'nomatch' });
     }
   }
@@ -178,12 +188,22 @@ export function happenedOf(days) {
   if (o.meaning) kinds.push(o.meaning + ' in new words');
   if (o.half) kinds.push(o.half + ' half, only the missing piece looked up');
   lines.push({ key: 'brain', n: o.fromBrain, lead: 'from the brain', rest: kinds.join(' · '), tone: 'brain' });
-  if (o.web) lines.push({ key: 'web', n: o.web, lead: 'researched on the web', rest: o.wrong ? o.wrong + ' after setting aside another state’s rule that matched the words' : '', warn: o.wrong, tone: 'web' });
+  if (o.web) lines.push({ key: 'web', n: o.web, lead: 'researched on the web', rest: o.wrong ? asideWords(o.wrong, o.web) : '', tone: 'web' });
   if (o.searchesWithout > 0) {
     const fewer = o.searchesAvoided >= 0;
     lines.push({ key: 'search', n: Math.abs(o.searchesAvoided), lead: fewer ? 'web searches avoided' : 'more web searches', rest: o.searchesWith + ' instead of ' + o.searchesWithout, tone: fewer ? 'brain' : 'web' });
   }
   return { questions: o.questions, lines };
+}
+
+// How many of the researched answers came after another state's rule was set aside, in words (the count itself is
+// the opening's and the plain-memory tile's): "Most of them after setting aside another state's rule that matched the words".
+export function asideWords(part, whole) {
+  if (!(whole > 0) || !(part > 0)) return '';
+  const tail = 'after setting aside another state’s rule that matched the words';
+  if (whole === 1) return 'After setting aside another state’s rule that matched the words';
+  const share = part >= whole ? 'All' : part * 2 === whole ? 'Half' : part * 2 > whole ? 'Most' : 'Some';
+  return share + ' of them ' + tail;
 }
 
 // Each day on its own, for the day-against-day block. fromBrain counts whole and half answers
@@ -304,8 +324,16 @@ export function createResults({ onAsk }) {
       : (test ? 'Scripted stand-in runs, not real' : 'Recorded run · real Anthropic API calls')));
     R.h.textContent = scopeTitle(days);
     // the two agents are matched: the same research model and the same web search (never for test data)
-    if (R.match) { const line = test ? '' : agentsLine(days[0].model.run); R.match.textContent = line; R.match.hidden = !line; }
-    R.sub.textContent = resultsHeadline(days) + ' ' + resultsSub(days);
+    // said once on the screen: when the demo's own header line (#demo-match, above every step) already says it,
+    // the results do not say it again
+    if (R.match) {
+      const line = test ? '' : agentsLine(days[0].model.run);
+      const above = document.getElementById('demo-match');
+      const saidAbove = !!(above && !above.hidden && above.textContent.trim() && !above.closest('[hidden]'));
+      R.match.textContent = line;
+      R.match.hidden = !line || saidAbove;
+    }
+    R.sub.textContent = resultsNote(days);
     const grades = gradesFor(days);
     const grade = grades ? gradeTotals(grades) : null;
     // the plain memory needs the grader twice (its own answers, and With Habitat's beside them): both or neither
@@ -332,7 +360,7 @@ export function createResults({ onAsk }) {
   // ---- the three numbers ----------------------------------------------------------------
   function drawMetrics(days, grade) {
     clear(R.metrics);
-    const list = metricsOf(days, grade);
+    const list = metricsOf(days, grade).map((x) => fairAccuracy(x, rows));
     R.metrics.dataset.count = String(list.length);
     for (const x of list) {
       const card = el('article', { class: 'metric metric-' + x.key + (x.tone ? ' is-' + x.tone : '') });
@@ -385,7 +413,7 @@ export function createResults({ onAsk }) {
   function showIncomplete() {
     const list = applyFilter(rows, 'incomplete');
     for (const r of list) open.add(r.day + ':' + r.n);
-    pick('incomplete');
+    pick('incomplete', { keepOpen: true });
     const box = R.filters.closest('.every') || R.table;
     if (box && box.scrollIntoView) box.scrollIntoView({ behavior: 'smooth', block: 'start' });
   }
@@ -424,7 +452,7 @@ export function createResults({ onAsk }) {
     R.under.classList.toggle('has-pm', !!t);
     R.under.hidden = R.proof.hidden && !t;
     if (!t) return;
-    const sentence = plainSentence(plain);
+    const sentence = plainCaption(plain);
     // the measured figure (With Habitat, solid) beside the what-if (plain memory, dashed and labeled), and the
     // what-if said in words right under them, on screen, never only behind a "?"
     const stat = (cls, who, tag, n, unit) => el('p', { class: 'pmt-s ' + cls },
@@ -442,7 +470,7 @@ export function createResults({ onAsk }) {
       el('p', { class: 'pmt-cap', id: 'res-pm-cap', text: sentence }));
     if (t.plainWrong) {
       const go = el('button', { type: 'button', class: 'linknote pmt-go', title: 'Show ' + plural(t.plainWrong, 'this answer', 'these ' + t.plainWrong + ' answers') + ': the fact it would have served, and the grader’s reason' },
-        el('span', { class: 'ln-go', text: 'Show ' + plural(t.plainWrong, 'it', 'the ' + t.plainWrong) + ' →' }));
+        el('span', { class: 'ln-go', text: 'Show ' + plural(t.plainWrong, 'it', 'them') + ' →' }));
       go.addEventListener('click', () => showPlain());
       R.pm.append(go);
     }
@@ -452,7 +480,7 @@ export function createResults({ onAsk }) {
   function showPlain() {
     const list = applyFilter(rows, 'plain');
     if (list[0]) open.add(list[0].day + ':' + list[0].n);
-    pick('plain');
+    pick('plain', { keepOpen: true });
     const box = R.filters.closest('.every') || R.table;
     if (box && box.scrollIntoView) box.scrollIntoView({ behavior: 'smooth', block: 'start' });
   }
@@ -462,9 +490,7 @@ export function createResults({ onAsk }) {
     const h = happenedOf(days);
     clear(R.hp);
     for (const l of h.lines) {
-      const rest = l.key === 'web' && l.warn
-        ? [el('b', { class: 'hp-warn', text: String(l.warn) }), l.rest.slice(String(l.warn).length)]
-        : l.rest;
+      const rest = l.rest;
       R.hp.append(el('li', { class: 'hp-' + l.tone },
         el('b', { class: 'hp-n', text: String(l.n) }),
         el('span', { class: 'hp-t' }, el('span', { class: 'hp-lead', text: l.lead }), l.rest ? el('span', { class: 'hp-rest' }, rest) : null)));
@@ -508,32 +534,44 @@ export function createResults({ onAsk }) {
     }
     const c = cacheOf(days);
     if (isNum(c.cachePct) && isNum(c.habitatPct)) {
-      const bar = (cls, name, pct, words) => el('div', { class: 'cb ' + cls },
-        el('p', { class: 'cb-l' }, el('span', { text: name }), el('b', { text: pct < 0 ? pctWhole(pct) + ' more' : pctCard(pct) })),
+      // in dollars saved: the percent is the headline's, shown once at the top (no number in three places)
+      const bar = (cls, name, usd, words) => el('div', { class: 'cb ' + cls },
+        el('p', { class: 'cb-l' }, el('span', { text: name }), el('b', { text: usd < 0 ? usdCard(-usd) + ' more' : usdCard(usd) })),
         el('p', { class: 'cb-track', 'aria-hidden': 'true' }, el('i')),
         words ? el('p', { class: 'cb-s', text: words }) : null);
-      const a = bar('cb-cache', 'A cache of exact wording', c.cachePct, 'A cache catches only the ' + c.repeats + ' ' + plural(c.repeats, 'question', 'questions') + ' asked before word for word.');
-      const b = bar('cb-hab', 'Habitat', c.habitatPct, '');
+      const a = bar('cb-cache', 'A cache of exact wording', c.cacheUsd, 'A cache catches only the ' + c.repeats + ' ' + plural(c.repeats, 'question', 'questions') + ' asked before word for word.');
+      const b = bar('cb-hab', 'Habitat', c.habitatUsd, '');
       a.querySelector('.cb-track i').style.width = Math.max(0, Math.min(100, c.cachePct)).toFixed(1) + '%';
       b.querySelector('.cb-track i').style.width = Math.max(0, Math.min(100, c.habitatPct)).toFixed(1) + '%';
-      R.side.append(el('div', { class: 'rtile rtile-cache' }, el('p', { class: 'rtile-k', text: 'Not just a cache: share of the spend saved' }), b, a));
+      R.side.append(el('div', { class: 'rtile rtile-cache' }, el('p', { class: 'rtile-k', text: 'Spend saved, against a cache of exact wording' }), b, a));
     }
   }
 
   // ---- the table of every question --------------------------------------------------------
-  function pick(id) {
+  // A filter change closes the rows opened under the last one; the links that open rows on purpose
+  // ("Show them" under the accuracy card and under the plain-memory figures) keep the ones they opened.
+  function pick(id, { keepOpen = false } = {}) {
+    if (!keepOpen) open = new Set();
     filter = id;
     showAll = filter !== 'all';
     drawFilters();
     drawRows(current());
   }
+  // Two rows: the split (All, From the brain, Researched: the last two add up to All) and, apart from it, the
+  // views that overlap it ("Show only"), so no one adds the counts up to more than the questions asked.
   function drawFilters() {
     clear(R.filters);
-    for (const f of filtersOf(rows)) {
-      const b = el('button', { type: 'button', class: 'fl-' + f.id, 'aria-pressed': String(f.id === filter) }, f.words, el('span', { class: 'fc', text: String(f.count) }));
+    const list = filtersOf(rows);
+    const button = (f) => {
+      const count = f.group === 'split' ? el('span', { class: 'fc', text: String(f.count) }) : null;
+      const b = el('button', { type: 'button', class: 'fl-' + f.id + (f.parent ? ' fl-sub' : ''), 'aria-pressed': String(f.id === filter), 'aria-label': f.words + ', ' + f.count + ' ' + plural(f.count, 'question', 'questions') }, f.words, count);
       b.addEventListener('click', () => pick(f.id));
-      R.filters.append(b);
-    }
+      return b;
+    };
+    const split = list.filter((f) => f.group === 'split');
+    const only = list.filter((f) => f.group !== 'split');
+    R.filters.append(el('div', { class: 'fl-row fl-split', role: 'group', 'aria-label': 'Every question, split by how With Habitat answered' }, split.map(button)));
+    if (only.length) R.filters.append(el('div', { class: 'fl-row fl-only', role: 'group', 'aria-label': 'Show only' }, el('span', { class: 'fl-k', 'aria-hidden': 'true', text: 'Show only' }), only.map(button)));
   }
   function drawRows(days) {
     const list = applyFilter(rows, filter);
@@ -701,26 +739,4 @@ export function createResults({ onAsk }) {
   if (typeof window !== 'undefined' && !window.HabitatGrade) window.addEventListener('load', () => { if (window.HabitatGrade) draw(); }, { once: true });
 
   return { setRuns, show, draw, pick, get source() { return src; }, get days() { return current(); }, get rows() { return rows; }, get plain() { return plain; } };
-}
-
-// The footer's "What is real here", from the runs on the page. Never a date.
-export function renderReal(list, recorded) {
-  clear(list);
-  const m = recorded[0] && recorded[0].model;
-  if (!m) return;
-  const p = m.run.provenance;
-  const models = p.models || {};
-  const calls = recorded.reduce((a, d) => a + (isNum(d.model.run.provenance.apiMessageCount) ? d.model.run.provenance.apiMessageCount : 0), 0);
-  if (m.isMock) list.append(el('li', { text: 'The recorded runs on this copy are test data: a scripted stand-in answered every question, no API was called and none of their numbers are real.' }));
-  else list.append(el('li', { text: 'The recorded runs were made with real Anthropic API calls' + (calls ? ' (' + calls + ' messages' : '') + (models.research ? (calls ? ', ' : ' (') + [models.research, models.helper].filter(Boolean).join(' and ') + ')' : calls ? ')' : '') + '. The page replays them.' }));
-  list.append(el('li', { text: 'A live run happens in your browser: both agents call api.anthropic.com with your key, which is never sent anywhere else and is not kept.' }));
-  list.append(el('li', { text: 'Every number on the page is computed from a run file or a live run. Nothing is typed in.' }));
-  list.append(el('li', { text: 'Dollars are worked out from the tokens the API reported, at list prices, plus a fee for each web search.' }));
-  list.append(el('li', { text: 'Insurance answers are agent research from public sources. Not legal advice. Not reviewed by a lawyer.' }));
-  const files = el('li', {}, 'Run files: ');
-  recorded.forEach((d, i) => {
-    if (i) files.append(', ');
-    files.append(el('a', { href: 'data/' + encodeURIComponent(d.model.file || d.model.run.id + '.json'), text: d.label.toLowerCase() }));
-  });
-  list.append(files);
 }

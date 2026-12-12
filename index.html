@@ -8,13 +8,13 @@
 <meta name="referrer" content="no-referrer">
 <meta name="robots" content="noindex">
 <meta name="color-scheme" content="dark">
-<meta name="theme-color" content="#070A12">
+<meta name="theme-color" content="#08090B">
 <title>Habitat: the web, rebuilt for AI agents</title>
 <meta name="description" content="Habitat is the web, rebuilt for AI agents: a web of their own, and a brain that keeps what they learn. Try it on insurance claims rules.">
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wdth,wght@12..96,75..100,400..800&amp;family=Figtree:wght@400..800&amp;display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:opsz,wght@14..32,400..800&amp;display=swap">
 <link rel="stylesheet" href="app.css">
 <!-- the opening's own styles: ask the brain from the opening, and its answer card (js/hero-ask.js) -->
 <link rel="stylesheet" href="hero.css">
@@ -56,7 +56,7 @@
   <!-- the words on the left; the live brain fills the right (after them, so they are read and tabbed first) -->
   <div class="hero-copy">
     <h1 id="hero-h">The web, rebuilt <span class="hl">for AI agents.</span></h1>
-    <p class="lede">Agents get their own web, and a brain that keeps what they learn. That makes them cheaper, faster and more accurate.</p>
+    <p class="lede">Instead of browsing pages made for people, agents ask Habitat: sourced facts that fit their context, in milliseconds. What one finds, the next already has.</p>
     <div class="cta">
       <a class="btn btn-mint btn-lg" href="#demo" id="hero-try">Try the demo</a>
       <a class="textlink" href="#how">How it works <i aria-hidden="true">→</i></a>
@@ -86,10 +86,10 @@
     <div class="problem-copy">
       <h2 class="title" id="problem-h">Agents use a web made for people.</h2>
       <ul class="pains">
-        <li><b>Slow.</b> They search and read pages built for humans.</li>
-        <li><b>Paid every time.</b> The same answer costs the same again.</li>
-        <li><b>No memory.</b> What one agent works out, the next never sees.</li>
-        <li><b>Mixed up.</b> A rule from the wrong state ends up in the answer.</li>
+        <li><b>Slow.</b> Every question means a search, then reading pages written for people.</li>
+        <li><b>Paid again.</b> The same answer costs the same the next time.</li>
+        <li><b>Forgotten.</b> What one agent works out, the next never sees.</li>
+        <li><b>Mixed up.</b> A rule from the wrong state slips into the answer.</li>
       </ul>
     </div>
     <figure class="loop" id="loop" aria-label="An agent's loop on the web today: search, read, guess, pay, forget, and start again">
@@ -106,7 +106,7 @@
       </ol>
       <div class="loop-mid">
         <p class="loop-n" id="loop-n">×2</p>
-        <p class="loop-cap">the same question,<br>paid for again</p>
+        <p class="loop-cap">asked again,<br>paid again</p>
       </div>
     </figure>
   </div>
@@ -123,25 +123,25 @@
   </div>
   <!-- each step lights its part of the brain and plays it with a moment from the recorded run (js/centerpiece.js) -->
   <ol class="wrap steps" id="steps">
-    <li data-part="agents" class="p-agents"><button type="button"><span class="st-n">1</span><span class="st-t">Your agent asks the brain first</span><span class="st-d">Not the web.</span><i class="st-bar" aria-hidden="true"></i></button></li>
-    <li data-part="company" class="p-company"><button type="button"><span class="st-n">2</span><span class="st-t">Most answers come from the brain</span><span class="st-d">With the source, at almost no cost.</span><i class="st-bar" aria-hidden="true"></i></button></li>
-    <li data-part="aside" class="p-aside"><button type="button"><span class="st-n">3</span><span class="st-t">Wrong-state rules are set aside</span><span class="st-d">They never reach the answer.</span><i class="st-bar" aria-hidden="true"></i></button></li>
-    <li data-part="web" class="p-web"><button type="button"><span class="st-n">4</span><span class="st-t">Only what is new goes to the web</span><span class="st-d">Once, then it is filed.</span><i class="st-bar" aria-hidden="true"></i></button></li>
-    <li data-part="core" class="p-core"><button type="button"><span class="st-n">5</span><span class="st-t">Under it, the core brain</span><span class="st-d">The field’s shared, vetted knowledge.</span><i class="st-bar" aria-hidden="true"></i></button></li>
+    <li data-part="agents" class="p-agents"><button type="button"><span class="st-n">1</span><span class="st-t">Your agent asks Habitat first</span><span class="st-d">Before the web.</span><i class="st-bar" aria-hidden="true"></i></button></li>
+    <li data-part="company" class="p-company"><button type="button"><span class="st-n">2</span><span class="st-t">Answers come from facts on file</span><span class="st-d">Each with its source and state.</span><i class="st-bar" aria-hidden="true"></i></button></li>
+    <li data-part="aside" class="p-aside"><button type="button"><span class="st-n">3</span><span class="st-t">Another state’s facts are set aside</span><span class="st-d">Even when the words match.</span><i class="st-bar" aria-hidden="true"></i></button></li>
+    <li data-part="web" class="p-web"><button type="button"><span class="st-n">4</span><span class="st-t">Only what is missing goes to the web</span><span class="st-d">Once, then filed for every agent.</span><i class="st-bar" aria-hidden="true"></i></button></li>
+    <li data-part="core" class="p-core"><button type="button"><span class="st-n">5</span><span class="st-t">The core brain</span><span class="st-d">The field’s shared, vetted knowledge, under every company’s brain.</span><i class="st-bar" aria-hidden="true"></i></button></li>
   </ol>
 </section>
 
 <!-- Why it matters -->
 <section class="sec why" id="why" aria-labelledby="why-h">
   <div class="wrap why-grid">
-    <h2 class="title" id="why-h">Each answer is paid for once.</h2>
-    <p class="why-p">On the web, agents pay for every answer, every time.</p>
+    <h2 class="title" id="why-h">The more agents ask, the less each answer costs.</h2>
+    <p class="why-p">On the web, every agent pays for every answer. On Habitat, the first agent pays for the research and the rest get it from the brain, unless they ask for the latest.</p>
   </div>
   <!-- measured on the recorded run: With Habitat's answers question by question, day by day, and what each
        day cost both agents, from the run files (js/story.js). Hidden for test data. -->
   <figure class="wrap fill" id="fill" aria-labelledby="fill-say" hidden>
     <div class="fill-days" id="fill-days"></div>
-    <figcaption class="fill-key"><span class="k-brain"><i aria-hidden="true"></i>From the brain</span><span class="k-half"><i aria-hidden="true"></i>Half from the brain</span><span class="k-web"><i aria-hidden="true"></i>Researched on the web</span><span class="k-rec">Recorded run · real Anthropic API calls</span></figcaption>
+    <figcaption class="fill-key"><span class="k-brain"><i aria-hidden="true"></i>From the brain</span><span class="k-half"><i aria-hidden="true"></i>Half from the brain</span><span class="k-web"><i aria-hidden="true"></i>Researched on the web</span><span class="k-warn"><i aria-hidden="true"></i>Wrong state set aside</span><span class="k-rec">Recorded run · real Anthropic API calls</span></figcaption>
     <p class="sr-only" id="fill-say"></p>
   </figure>
 </section>
@@ -151,8 +151,9 @@
   <div class="wrap ins-grid">
     <div class="ins-copy">
       <h2 class="title" id="ins-h">Why insurance first.</h2>
-      <p>Claims rules differ in every state, and they change. Claims desks ask them all day.</p>
-      <p class="ins-wrong"><b>A Texas rule on a Florida claim is a wrong answer,</b> and a compliance problem.</p>
+      <p>Every state sets its own claims deadlines and limits, and they change. Claims teams look them up all day.</p>
+      <p class="ins-wrong"><b>An answer from the wrong state is a compliance failure.</b> A Texas deadline on a Florida claim is wrong, even when the words match.</p>
+      <p>That makes it the hardest and most useful first test for a web built for agents. What works here carries to other regulated fields.</p>
     </div>
     <!-- the brain's states as a map: the ones with facts on file are lit with their count, and open their facts (js/states.js) -->
     <figure class="usmap" id="usmap" aria-label="Every US state has its own claims rules. The states the brain has facts for are lit, with their count. A Texas rule is set aside for a Florida claim.">
@@ -167,7 +168,7 @@
   <div class="wrap demo-head">
     <div>
       <h2 class="title" id="demo-h">Try it.</h2>
-      <p class="sub">Two AI agents answer the same insurance claims questions. One uses the web as it is. The other uses Habitat.</p>
+      <p class="sub">Two AI agents answer the same insurance claims questions. One uses the web as it is. The other asks Habitat first. The recorded run starts the company brain empty so you can watch it learn. In production it sits on the core brain.</p>
       <!-- the agents are matched: the models come from the run files (demo/config.js MODELS), filled in by js/livemode.js -->
       <p class="matched" id="demo-match">Both agents research with the same model and the same web search tool.</p>
     </div>
@@ -182,11 +183,7 @@
   <!-- Step 1: choose how to run -->
   <div class="panel wrap" id="p1" data-panel="1" aria-labelledby="p1-h">
     <h3 class="sr-only" id="p1-h">Choose how to run</h3>
-    <!-- the result first: what the recorded run measured, every day together, from the run files and the grader (js/livemode.js) -->
-    <div class="proved" id="proved" hidden>
-      <p class="proved-k" id="proved-k"></p>
-      <ul class="proved-n" id="proved-n"></ul>
-    </div>
+    <!-- no both-days banner here: the hero and the results carry those figures; each day's own result is on its line below -->
     <div class="choose">
       <article class="opt opt-rec" id="opt-rec" aria-labelledby="rec-h">
         <p class="opt-tag"><i aria-hidden="true"></i><span id="rec-prov">Recorded run · real Anthropic API calls</span></p>
@@ -203,7 +200,7 @@
       <article class="opt opt-live" id="opt-live" aria-labelledby="live-h" data-brain="day1">
         <p class="opt-tag"><i aria-hidden="true"></i>Live on your key</p>
         <h4 id="live-h">Today’s questions, with yesterday’s brain</h4>
-        <p class="opt-sub brainline" id="live-brain">Your company brain starts with what your agents filed on day one of the recorded run.</p>
+        <p class="opt-sub brainline" id="live-brain">The company brain starts with what the agent on Habitat filed on day one of the recorded run.</p>
         <div class="sizes" id="sizes" role="radiogroup" aria-label="How many questions"></div>
         <!-- the estimate in one line: cost on the key, time, the cap, and what it is estimated from -->
         <p class="est-line" id="estimate" aria-hidden="true"></p>
@@ -283,7 +280,7 @@
         </dl>
         <p class="ag-bar" aria-hidden="true"><i data-k="bar"></i></p>
         <div class="ag-cq" aria-hidden="true">
-          <p class="ag-cq-k">Cost of each question</p>
+          <p class="ag-cq-k">Cost per question</p>
           <ol class="cq" data-k="cq"></ol>
         </div>
       </article>
@@ -314,7 +311,7 @@
         <p class="mt-brain" data-k="brain" hidden></p>
         <p class="ag-bar" aria-hidden="true"><i data-k="bar"></i></p>
         <div class="ag-cq" aria-hidden="true">
-          <p class="ag-cq-k">Cost of each question</p>
+          <p class="ag-cq-k">Cost per question</p>
           <ol class="cq" data-k="cq"></ol>
         </div>
       </article>
@@ -408,7 +405,7 @@
     <div class="ask-grid">
       <div class="ask-left">
         <h3 class="ask-h" id="ask-h">Ask the brain yourself.</h3>
-        <p class="sub" id="ask-sub">It answers from what the agents filed, with the source, in milliseconds.</p>
+        <p class="sub" id="ask-sub">It answers from the facts on file, with their sources, in milliseconds.</p>
         <form class="ask-form" id="ask-form" autocomplete="off">
           <label class="sr-only" for="ask-input">Your question</label>
           <input class="ask-input" id="ask-input" type="text" maxlength="300" placeholder="Ask about a claims rule" enterkeyhint="send">
@@ -430,8 +427,8 @@
   <div class="wrap">
     <h2 class="title" id="next-h">Where this goes.</h2>
     <ol class="road">
-      <li class="r-now"><p class="road-k">Built</p><p class="road-t">The brain</p><p class="road-d">Your company brain, on a core brain of the field’s shared, vetted knowledge. Insurance claims first.</p></li>
-      <li class="r-next"><p class="road-k">Next</p><p class="road-t">The platform</p><p class="road-d">Deploy your agents on Habitat, chat with them and watch over every call.</p></li>
+      <li class="r-now"><p class="road-k">Built</p><p class="road-t">The brain</p><p class="road-d">Each company’s brain, on a core brain of the field’s shared, vetted knowledge. Insurance claims first.</p></li>
+      <li class="r-next"><p class="road-k">Next</p><p class="road-t">The platform</p><p class="road-d">Run your agents on Habitat and see every call they make.</p></li>
       <li class="r-then"><p class="road-k">Then</p><p class="road-t">Every regulated field</p><p class="road-d">Wherever the right answer depends on the context.</p></li>
     </ol>
   </div>
@@ -442,10 +439,7 @@
 <footer class="foot" id="foot">
   <div class="wrap foot-grid">
     <a class="mark" href="#top"><svg class="mark-logo" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="9" fill="#45F0A5"/><circle cx="16" cy="16" r="6.5" fill="#05070D"/><circle cx="23.5" cy="8.5" r="2.6" fill="#05070D"/></svg><span>Habitat</span></a>
-    <details class="real" id="real">
-      <summary>What is real here</summary>
-      <ul id="real-list"></ul>
-    </details>
+    <p class="foot-line">Insurance facts here come from public sources. Not legal advice. Not reviewed by a lawyer.</p>
   </div>
 </footer>
 

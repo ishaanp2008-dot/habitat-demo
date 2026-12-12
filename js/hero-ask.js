@@ -8,13 +8,15 @@
 import { el, clear } from './dom.js';
 import { abbrOf } from './states.js';
 import { plural, listWords } from './format.js';
+import { rich } from './qtable.js';
+import { onRuleAsked } from './ask-bank.js';
 
 // The questions the chips ask, in the words a claims desk uses. The answers come from the lookup.
 export const HERO_ASKS = [
-  { text: 'How many days does a Texas insurer have to acknowledge a claim?', short: 'Acknowledge', topic: 'to acknowledge a claim' },
-  { text: 'How many days does a Florida insurer have to pay or deny a property insurance claim?', short: 'Pay or deny', topic: 'to pay or deny a property claim' },
-  { text: 'How many calendar days does a California insurer have to accept or deny a claim?', short: 'Accept or deny', topic: 'to accept or deny a claim' },
-  { text: 'What are the minimum auto liability limits in Pennsylvania?', short: 'Auto limits', topic: 'minimum auto liability limits' },
+  { text: 'How many days does a Texas insurer have to acknowledge a claim?', short: 'Days to acknowledge', topic: 'to acknowledge a claim' },
+  { text: 'How many days does a Florida insurer have to pay or deny a property insurance claim?', short: 'Days to pay or deny', topic: 'to pay or deny a property claim' },
+  { text: 'How many calendar days does a California insurer have to accept or deny a claim?', short: 'Days to accept or deny', topic: 'to accept or deny a claim' },
+  { text: 'What are the minimum auto liability limits in Pennsylvania?', short: 'Auto liability limits', topic: 'minimum auto liability limits' },
 ];
 
 const NOTICE = 'Not legal advice. Not reviewed by a lawyer.';
@@ -65,7 +67,8 @@ export function cardOf(r, ask) {
     const seen = new Set();
     const states = [];
     for (const f of aside) if (f.state && !seen.has(f.state)) { seen.add(f.state); states.push({ id: f.state, label: f.stateLabel || f.state, code: abbrOf(f.state) }); }
-    return { ...base, tone: 'aside', tag: 'Nothing on file', count: aside.length, states, factIds: aside.map((f) => f.id) };
+    // the header names the topic, so it never reads as "nothing on file for this state" when the state has other facts
+    return { ...base, tone: 'aside', tag: 'Nothing on file' + (base.topic ? ': ' + base.topic : ''), count: aside.length, states, factIds: aside.map((f) => f.id) };
   }
   return { ...base, tone: 'none', tag: r.kind === 'need_state' ? 'Which state?' : 'Not on file', count: 0, states: [], factIds: [] };
 }
@@ -114,7 +117,7 @@ export function createHeroAsk({ box, chips, card, center, onTry, reduced }) {
     let r = null;
     try {
       if (other !== run) rec.load(run);
-      r = rec.ask(text);
+      r = onRuleAsked(rec.ask(text), text);
     } catch (e) { console.warn('The opening could not ask the brain:', e); r = null; } finally {
       if (other && other !== run) { try { rec.load(other); } catch (e) { /* the demo's ask reloads on its next question */ } }
     }
@@ -148,7 +151,7 @@ export function createHeroAsk({ box, chips, card, center, onTry, reduced }) {
     card.append(head);
     if (c.tone === 'brain') {
       card.append(el('p', { class: 'hq-fig', text: c.figure || '' }));
-      card.append(el('p', { class: 'hq-topic', text: c.figure ? c.topic : c.said }));
+      card.append(c.figure ? el('p', { class: 'hq-topic', text: c.topic }) : el('div', { class: 'hq-topic rt' }, rich(c.said)));
       if (c.source && c.source.domain) {
         card.append(el('p', { class: 'hq-src' }, 'Source ',
           c.source.url ? el('a', { href: c.source.url, target: '_blank', rel: 'noopener noreferrer', text: c.source.domain }) : el('span', { text: c.source.domain })));
@@ -159,7 +162,7 @@ export function createHeroAsk({ box, chips, card, center, onTry, reduced }) {
       card.append(el('p', { class: 'hq-fig', text: 'Set aside' }));
       card.append(el('p', { class: 'hq-states' },
         el('span', { class: 'hq-codes', 'aria-hidden': 'true' }, c.states.map((s) => el('i', { text: s.code || s.label }))),
-        el('span', {}, c.count + ' ' + plural(c.count, 'rule', 'rules') + ' from ' + plural(c.states.length, 'this state', 'these states'),
+        el('span', {}, c.count + ' ' + plural(c.count, 'fact', 'facts') + ' from ' + plural(c.states.length, 'this state', 'these states'),
           el('span', { class: 'sr-only', text: ' (' + listWords(c.states.map((s) => s.label)) + ')' }), ' matched the words. Wrong state, so none is used.')));
       card.append(metaRow(c));
       const go = el('p', { class: 'hq-go' }, el('span', { text: 'It goes to the web once, then it is filed.' }));
@@ -169,27 +172,31 @@ export function createHeroAsk({ box, chips, card, center, onTry, reduced }) {
       card.append(el('p', { class: 'hq-topic', text: 'Nothing on file answers this. A full run researches it once on the web and files it.' }));
       card.append(metaRow(c));
     }
-    // the card leaves on its own after a few seconds (paused while the pointer or the focus is on it)
-    if (!reduced) {
-      const bar = el('i', { class: 'hq-bar', 'aria-hidden': 'true' }, el('i'));
-      bar.firstChild.addEventListener('animationend', () => letGo());
-      card.style.setProperty('--hq-dur', (c.tone === 'aside' ? 11 : 8) + 's');
-      card.append(bar);
-    }
+    // the card stays until the visitor closes it, taps another chip, clicks elsewhere or presses Escape: it
+    // never leaves on a timer while someone is reading its source (on a phone there is no hover to pause one)
     card.append(el('button', { type: 'button', class: 'hq-x', 'aria-label': 'Close', on: { click: () => letGo() } }, '×'));
     card.hidden = false;
     card.classList.remove('is-in');
     void card.offsetWidth;
     card.classList.add('is-in');
     if (center && center.keepClear) center.keepClear();
+    // on a phone the card opens below the fold: bring it into view, so the tap shows its answer (at once: the
+    // brain's own moment cancels a smooth scroll that starts with it)
+    if (window.matchMedia && window.matchMedia('(max-width: 760px)').matches) {
+      requestAnimationFrame(() => requestAnimationFrame(() => {
+        const r = card.getBoundingClientRect();
+        const below = r.bottom - (window.innerHeight - 12);
+        if (below > 0 && !card.hidden) window.scrollTo({ top: window.scrollY + Math.min(below, Math.max(0, r.top - 64)), behavior: 'instant' });
+      }));
+    }
   }
 
   function metaRow(c) {
     const ms = msWords(c.ms);
     return el('p', { class: 'hq-meta' },
-      ms ? el('span', {}, el('b', { text: ms }), c.tone === 'brain' ? ' from the brain' : ' to look up') : null,
+      ms ? el('span', {}, el('b', { text: ms }), ' lookup in your browser') : null,
       el('span', {}, el('b', { text: '$0' })),
-      el('span', { class: 'hq-dim', text: 'no API call' }));
+      el('span', { class: 'hq-dim', text: 'no model call' }));
   }
 
   function play(ask, btn) {

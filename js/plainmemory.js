@@ -42,7 +42,7 @@ export function plainMemoryOf(runs, grader, lookup) {
   const R = Object.assign({}, L.RETRIEVAL_DEFAULTS || {});
   const table = L.SCOPE_TABLE || {};
   if (!R.aliases && table.aliases) R.aliases = table.aliases;
-  const out = { moments: 0, wrong: 0, rightByChance: 0, notGraded: 0, otherState: 0, sameState: 0, items: [] };
+  const out = { moments: 0, wrong: 0, wrongOther: 0, rightByChance: 0, notGraded: 0, otherState: 0, sameState: 0, items: [] };
   const priorUses = new Map();
   (runs || []).forEach((run, runIndex) => {
     if (!run || !Array.isArray(run.steps)) return;
@@ -69,7 +69,7 @@ export function plainMemoryOf(runs, grader, lookup) {
       const sameState = servedState === q.contextId;
       out.moments++;
       if (sameState) out.sameState++; else out.otherState++;
-      if (verdict === 'wrong') out.wrong++;
+      if (verdict === 'wrong') { out.wrong++; if (!sameState) out.wrongOther++; }
       else if (verdict === 'right') out.rightByChance++;
       else out.notGraded++;
       out.items.push({
@@ -115,15 +115,45 @@ export function plainOfModels(models, grader, lookup) {
 export function plainSentence(pm) {
   if (!pm || !pm.moments) return '';
   const parts = [];
-  if (pm.wrong) parts.push(pm.wrong + ' wrong');
+  const other = Number.isInteger(pm.otherState) ? pm.otherState : pm.moments;
+  const same = Number.isInteger(pm.sameState) ? pm.sameState : pm.moments - other;
+  // when some moments served the same state's fact (for another question), the wrong count says how many
+  // of its answers were another state's rule, so the two counts are not read as the same answers
+  const split = same > 0 && other > 0 && Number.isInteger(pm.wrongOther) && pm.wrongOther < pm.wrong;
+  if (pm.wrong) parts.push(pm.wrong + ' wrong' + (split ? ' (' + pm.wrongOther + ' of them another state’s rule)' : ''));
   if (pm.rightByChance) parts.push(pm.rightByChance + ' right');
   if (pm.notGraded) parts.push(pm.notGraded + ' not graded');
-  const other = Number.isInteger(pm.otherState) ? pm.otherState : pm.moments;
   const at = pm.moments === 1 ? 'At this question' : 'At these ' + pm.moments + ' questions';
   const served = pm.moments === 1
     ? (other ? 'it would have served another state’s rule.' : 'it would have served a fact about the right state.')
     : other === pm.moments ? 'it would have served another state’s rule each time.'
-      : 'it would have served another state’s rule ' + other + (other === 1 ? ' time.' : ' times.');
+      : 'it would have served another state’s rule ' + other + (other === 1 ? ' time' : ' times')
+        + (same > 0 ? ' and the same state’s fact for a different question ' + (same === 1 ? 'once' : same === 2 ? 'twice' : same + ' times') + '.' : '.');
   return 'Plain memory is a what-if: a memory that serves the stored fact closest in words, with no state check. '
     + at + ' ' + served + (parts.length ? ' Graded: ' + parts.join(', ') + '.' : '');
+}
+
+// The line under the plain-memory figures on the results, short and with no count the figures already give: "What-if:
+// a memory that serves the stored fact closest in words, with no state check. All but one of its wrong answers were
+// another state's rule; two more could not be graded." The full sentence (plainSentence) stays behind the opening's "?".
+const SMALL = ['no', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten'];
+const inWords = (n) => (n >= 0 && n < SMALL.length ? SMALL[n] : String(n));
+export function plainCaption(pm) {
+  if (!pm || !pm.moments) return '';
+  const out = ['What-if: a memory that serves the stored fact closest in words, with no state check.'];
+  const extra = [];
+  if (pm.wrong > 0 && Number.isInteger(pm.wrongOther)) {
+    const w = pm.wrong, o = pm.wrongOther;
+    extra.push(o >= w ? (w === 1 ? 'Its wrong answer was another state’s rule' : 'Each wrong answer was another state’s rule')
+      : o === w - 1 ? (w === 2 ? 'One of its two wrong answers was another state’s rule' : 'All but one of its wrong answers were another state’s rule')
+        : o === 0 ? 'None of its wrong answers was another state’s rule'
+          : (o === 1 ? 'One' : 'Some') + ' of its wrong answers ' + (o === 1 ? 'was' : 'were') + ' another state’s rule');
+  }
+  if (pm.rightByChance > 0) extra.push(inWords(pm.rightByChance) + ' more ' + (pm.rightByChance === 1 ? 'was' : 'were') + ' right by chance');
+  if (pm.notGraded > 0) extra.push(inWords(pm.notGraded) + ' more could not be graded');
+  if (extra.length) {
+    const t = extra.join('; ');
+    out.push(t.charAt(0).toUpperCase() + t.slice(1) + '.');
+  }
+  return out.join(' ');
 }

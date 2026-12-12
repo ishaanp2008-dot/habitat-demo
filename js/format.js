@@ -70,6 +70,13 @@ export function speedText(factor) {
   return (Number.isInteger(r) ? String(r) : r.toFixed(1)) + 'x';
 }
 
+// "a Texas rule", "an Ohio rule": the article for the word that follows (a state name starts with a vowel
+// sound exactly when it starts with a vowel letter). cap: "A" / "An" to start a sentence.
+export function article(word, cap = false) {
+  const a = /^[AEIOUaeiou]/.test(String(word || '').trim()) ? 'an' : 'a';
+  return (cap ? a.charAt(0).toUpperCase() + a.slice(1) : a) + ' ' + word;
+}
+
 export function plural(n, one, many) {
   return n === 1 ? one : many;
 }

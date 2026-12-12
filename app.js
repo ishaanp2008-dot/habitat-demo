@@ -20,7 +20,7 @@ import { fillHeroProof } from './js/hero.js';
 import { createHeroAsk, followPointer } from './js/hero-ask.js';
 import { createDash } from './js/dash.js';
 import { createAsk } from './js/ask.js';
-import { createResults, renderReal } from './js/results.js';
+import { createResults } from './js/results.js';
 import { createLiveMode, fillRecordedOption } from './js/livemode.js';
 import { initStory } from './js/story.js';
 import { visibleFactIds, isCarried } from './js/narrate.js';
@@ -75,7 +75,9 @@ barflow.className = 'flow barflow';
 barflow.setAttribute('aria-label', 'Demo steps');
 $('bar').insertBefore(barflow, $('bar-try'));
 
-function goStep(n, { scroll = true } = {}) {
+// head: from the "Try the demo" links, step 1 opens at the demo's heading, so the two-agent line and the
+// models line above the steps are in view, not scrolled past
+function goStep(n, { scroll = true, head = false } = {}) {
   step = n;
   panels.forEach((p, i) => { p.hidden = i + 1 !== n; });
   for (const b of document.querySelectorAll('.flow [data-step]')) {
@@ -87,12 +89,12 @@ function goStep(n, { scroll = true } = {}) {
   if (n === 4) center.moveTo('ask');
   if (dash && n !== 2) dash.closeLedger();
   if (scroll) {
-    const target = n === 1 ? $('flow') : panels[n - 1];
+    const target = n === 1 ? (head && document.querySelector('#demo .demo-head')) || $('flow') : panels[n - 1];
     requestAnimationFrame(() => target.scrollIntoView({ block: 'start', behavior: reduced ? 'auto' : 'smooth' }));
   }
 }
 for (const b of document.querySelectorAll('.flow [data-step]')) b.addEventListener('click', () => goStep(Number(b.dataset.step)));
-for (const a of document.querySelectorAll('a[href="#demo"]')) a.addEventListener('click', (e) => { e.preventDefault(); goStep(step); });
+for (const a of document.querySelectorAll('a[href="#demo"]')) a.addEventListener('click', (e) => { e.preventDefault(); goStep(step, { head: true }); });
 
 // step 2 with nothing chosen yet: the recorded day one, ready to play
 function ensureDash() {
@@ -226,7 +228,6 @@ loadRuns().then((days) => {
   if (map) center.booted.then((b) => { if (b && typeof b.states === 'function') map.tint(b.states()); });
   results.setRuns('recorded', days);
   ask.setRun(last);
-  renderReal($('real-list'), days);
 
   // query parameters, for stills and tests
   const screen = params.get('screen');

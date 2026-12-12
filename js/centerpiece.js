@@ -20,11 +20,38 @@ const PREFER = { hero: ['opening', 'ecosystem'], next: ['ecosystem'] };
 const PART = { 'agents': 'agents', 'company': 'company', 'aside': 'company', 'web': 'web', 'core': 'core', 'meter': 'agents' };
 const NOTICE = 'Not legal advice. Not reviewed by a lawyer.';
 
+// A fact's short topic, for the brain's labels and hover cards ("Texas · acknowledge receipt of a claim").
+// A special case is named as one (an exception is never labeled as the rule); otherwise the rule the fact's
+// "must" clause states; otherwise the rule it is about; otherwise "Fact". Never the claim's opening words,
+// which start with a state or a statute and read wrong once lowercased after the state's name.
+const CASE_TOPIC = [
+  [/\barson\b/i, 'Arson exception'],
+  [/\bcatastroph\w*|\bnatural disaster/i, 'Catastrophe extension'],
+  [/\bmore time\b/i, 'More time to decide'],
+  [/\bresults? in (?:a )?death\b/i, 'Limits when someone dies'],
+  [/\bto an agent\b/i, 'Notice given to an agent'],
+  [/\bclassroom\b/i, 'Education hours cap'],
+];
+const RULE_TOPIC = [
+  [/\$\s?\d|\b\d{2,3}\/\d{2,3}\b/, 'Auto liability limits'],
+  [/\b(?:un|under)insured\b/i, 'Uninsured motorist coverage'],
+  [/continuing education/i, 'Adjuster education'],
+  [/\baccept(?:s|ed)?\s+or\s+reject/i, 'Accept or reject a claim'],
+  [/\baccept(?:s|ed)?\s+or\s+den/i, 'Accept or deny a claim'],
+  [/\bpay or deny\b/i, 'Pay or deny a claim'],
+  [/\b(?:must|to)\s+pay\b/i, 'Pay a claim'],
+  [/acknowledg/i, 'Acknowledge a claim'],
+];
 // "acknowledge receipt of a claim" from "In Texas, an insurer must acknowledge receipt of a claim within 15 days ..."
 export function topicOf(claim) {
   const c = String(claim || '');
+  const own = c.replace(/\b(?:not|non|other than)[\s-]+(?:an?\s+)?(?:eligible\s+)?surplus lines\b/gi, ' ');
+  if (/\bsurplus lines\b/i.test(own)) return 'Surplus lines acknowledgment';
+  for (const [re, label] of CASE_TOPIC) if (re.test(own)) return label;
   let t = (c.match(/\bmust\s+(?:not\s+)?(.*?)(?:\s+within\b|\s+\(|[,.;]|$)/i) || [])[1];
-  if (!t) t = c.replace(/^In [A-Z][a-zA-Z.]*(?: [A-Z][a-zA-Z.]*)*,\s*/, '').replace(/\s*\(.*$/, '');
+  // a "must" clause that is not a verb phrase ("must provide are $50,000") is no topic
+  if (t && (/^[A-Z]/.test(t) || /\b(?:are|is)\s+\$/.test(t))) t = null;
+  if (!t) { const hit = RULE_TOPIC.find(([re]) => re.test(c)); return hit ? hit[1] : 'Fact'; }
   t = t.trim();
   if (t.length > 32) t = t.slice(0, 31).replace(/\s+\S*$/, '') + '…';
   return t ? t.charAt(0).toUpperCase() + t.slice(1) : 'Fact';
@@ -126,13 +153,14 @@ export function factsPanel({ run, stateId, visibleIds, focusId, tint, onClose, l
 
 // The brain's states drawn flat, as the country (why insurance first): a state with facts on file is lit in its
 // color with its count and opens the same list of facts the brain does; a Texas rule heads for a Florida claim
-// and is set aside on the way. On a phone the tiles are too small to tap (under 44px): there the map is a
-// picture, and the brain above it lists each state's facts.
+// and is set aside on the way. Every width opens the facts: on a phone a lit tile's tap area reaches 44 px (app.css),
+// and only the hover note is left out where there is no hover.
 export function createStateMap({ box, figure, hint, model, visibleIds, reducedMotion }) {
   if (!box || !model) return null;
   const run = model.run;
   const counts = countsByState(run, visibleIds);
-  const narrowQ = window.matchMedia ? window.matchMedia('(max-width: 760px)') : null;
+  // no hover (a touch screen): the count shows in the tile and in the list a tap opens, so no hover note
+  const touchQ = window.matchMedia ? window.matchMedia('(hover: none), (pointer: coarse)') : null;
   const tip = el('p', { class: 'map-tip', 'aria-hidden': 'true', hidden: true });
   let tiles = {};
   let tints = {};
@@ -149,7 +177,7 @@ export function createStateMap({ box, figure, hint, model, visibleIds, reducedMo
   x1.setAttribute('class', 'ta-x');
   svg.append(path, x1);
   function render() {
-    const live = !(narrowQ && narrowQ.matches);
+    const touch = !!(touchQ && touchQ.matches);
     closeList(false);
     hideTip();
     clear(box);
@@ -159,17 +187,19 @@ export function createStateMap({ box, figure, hint, model, visibleIds, reducedMo
       const n = (id && counts[id]) || 0;
       const label = id ? nameOf(id, run.contexts) || code : code;
       const cls = 'tile' + (n ? ' is-run ' + hueClass(id, run.contexts) : '') + (code === 'TX' ? ' is-tx' : code === 'FL' ? ' is-fl' : '');
-      const t = n && live
+      const t = n
         ? el('button', { type: 'button', class: cls, 'aria-label': label + ', ' + n + ' ' + plural(n, 'fact', 'facts') + ' on file' }, el('span', { class: 't-code', text: code }), el('span', { class: 't-n', text: String(n) }))
         : el('span', { class: cls, 'aria-hidden': 'true' }, el('span', { class: 't-code', text: code }), n ? el('span', { class: 't-n', text: String(n) }) : null);
       t.style.gridRow = String(r + 1);
       t.style.gridColumn = String(c + 1);
       if (tints[code]) t.style.setProperty('--st', tints[code]);
-      if (n && live) {
+      if (n) {
         const say = () => showTip(t, label + ' · ' + n + ' ' + plural(n, 'fact', 'facts') + ' on file');
-        t.addEventListener('pointerenter', say);
-        t.addEventListener('focus', say);
-        t.addEventListener('pointerleave', hideTip);
+        if (!touch) {
+          t.addEventListener('pointerenter', say);
+          t.addEventListener('pointerleave', hideTip);
+        }
+        t.addEventListener('focus', () => { if (!touch) say(); });
         t.addEventListener('blur', hideTip);
         t.addEventListener('click', (e) => openList(id, e.detail === 0));
       }
@@ -177,10 +207,10 @@ export function createStateMap({ box, figure, hint, model, visibleIds, reducedMo
       tiles[code] = t;
     }
     box.append(svg);
-    if (hint) hint.textContent = live ? 'Hover or click a lit state for its facts' : '';
+    if (hint) hint.textContent = touch ? 'Tap a lit state for its facts' : 'Hover or click a lit state for its facts';
     draw();
   }
-  if (narrowQ && narrowQ.addEventListener) narrowQ.addEventListener('change', render);
+  if (touchQ && touchQ.addEventListener) touchQ.addEventListener('change', render);
   function showTip(t, text) {
     const b = figure.getBoundingClientRect();
     const r = t.getBoundingClientRect();
@@ -211,7 +241,8 @@ export function createStateMap({ box, figure, hint, model, visibleIds, reducedMo
     e.preventDefault();
     closeList(true);
   });
-  // a Texas rule heads for the Florida claim and is set aside on the way
+  // a Texas rule heads for the Florida claim and is set aside on the way, in a lane under the bottom row
+  // (Texas and Florida are both on it), so the arc and its X cross no other state's tile
   function draw() {
     const b = box.getBoundingClientRect();
     if (!b.width || !tiles.TX || !tiles.FL) return;
@@ -219,11 +250,11 @@ export function createStateMap({ box, figure, hint, model, visibleIds, reducedMo
     const f = tiles.FL.getBoundingClientRect();
     svg.setAttribute('viewBox', '0 0 ' + b.width + ' ' + b.height);
     const ax = a.left - b.left + a.width / 2;
-    const ay = a.top - b.top + a.height * 0.12;
+    const ay = a.bottom - b.top - a.height * 0.12;
     const fx = f.left - b.left + f.width / 2;
-    const fy = f.top - b.top + f.height * 0.12;
+    const fy = f.bottom - b.top - f.height * 0.12;
     const mx = (ax + fx) / 2;
-    const my = Math.min(ay, fy) - a.height * 1.2;
+    const my = Math.max(ay, fy) + a.height * 0.6;
     path.setAttribute('d', 'M' + ax.toFixed(1) + ',' + ay.toFixed(1) + ' Q' + mx.toFixed(1) + ',' + my.toFixed(1) + ' ' + fx.toFixed(1) + ',' + fy.toFixed(1));
     const cx = 0.25 * ax + 0.5 * mx + 0.25 * fx;
     const cy = 0.25 * ay + 0.5 * my + 0.25 * fy;
@@ -301,7 +332,7 @@ export function createCenterpiece({ slots, reducedMotion, start = 'hero' }) {
     if (where === 'hero') {
       keyRow.append(el('p', { class: 'bh-legend' },
         el('span', { class: 'lg lg-you' }, el('i', { 'aria-hidden': 'true' }), el('b', { text: 'Company brain' }), ' what your agents worked out'),
-        el('span', { class: 'lg lg-core' }, el('i', { 'aria-hidden': 'true' }), el('b', { text: 'Core brain' }), ' the field\'s shared, vetted knowledge')));
+        el('span', { class: 'lg lg-core' }, el('i', { 'aria-hidden': 'true' }), el('b', { text: 'Core brain' }), ' the field’s shared, vetted knowledge')));
     }
     const h = hintText();
     if (h) keyRow.append(el('p', { class: 'bh-hint', text: h }));

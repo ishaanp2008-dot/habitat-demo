@@ -12,7 +12,7 @@ import { plural } from './format.js';
 import { nameOf } from './states.js';
 import { isCarried, headline, pctWhole } from './narrate.js';
 import { watchSeconds } from './dash.js';
-import { provedOf, agentsLine } from './results.js';
+import { agentsLine } from './results.js';
 
 const LABEL = { 'day2-quick': 'Quick', day2: 'Full day', quick: 'Quick', day1: 'Full day' };
 // The live sets by brain and size: 'day1' carries a first day's brain over, 'empty' starts empty.
@@ -117,12 +117,12 @@ export function basisLine(e) {
 export function brainWords(brain, facts) {
   // one line, so the key field and "Run it live" fit on a laptop's first screen
   if (brain === 'day1') return isNum(facts) && facts > 0 ? ['Starts with the ', String(facts) + ' ' + plural(facts, 'fact', 'facts'), ' filed on day one of the recorded run.'] : ['Starts with what was filed on day one of the recorded run.'];
-  return ['Starts empty and fills up as the agents work.'];
+  return ['Starts empty and fills up as the agent on Habitat works.'];
 }
 
 // The recorded option: one plain line per day, what that day is and its own result, from the run file
 // (narrate.headline: the step sums, one rounding rule). No date.
-// [{ day: 'Day one', what: 'The brain starts empty and fills as the agents work.', result: '60% cheaper, 54% faster' }, ...]
+// [{ day: 'Day one', what: 'The brain starts empty and fills as the agent on Habitat works.', result: '60% cheaper, 54% faster' }, ...]
 export function recordedDays(models) {
   return models.map((m) => {
     const h = headline(m);
@@ -132,26 +132,8 @@ export function recordedDays(models) {
     ].filter(Boolean).join(', ');
     return isCarried(m)
       ? { day: 'Day two', what: 'The same team the next day. The brain remembers what day one filed.', result }
-      : { day: 'Day one', what: 'The brain starts empty and fills as the agents work.', result };
+      : { day: 'Day one', what: 'The brain starts empty and fills as the agent on Habitat works.', result };
   });
-}
-// The start screen's first line: what the recorded run measured over every day together
-// (results.provedOf: cheaper, faster, accurate), so the result is known before anything is
-// chosen. Test data says so and is never shown as real.
-export function provedLabel(n, days, test) {
-  return (test ? 'Test data · ' : 'Recorded result · ') + (days === 2 ? 'both days, ' : '') + n + ' claims ' + plural(n, 'question', 'questions');
-}
-function fillProved(days) {
-  const box = $('proved');
-  if (!box) return;
-  const p = provedOf(days);
-  const test = days.some((d) => d.model.isMock);
-  box.hidden = !p.items.length;
-  box.classList.toggle('is-test', test);
-  $('proved-k').textContent = provedLabel(p.questions, p.days, test);
-  $('proved-n').replaceChildren(...p.items.map((x) => el('li', { class: 'pv pv-' + x.key + (x.loss ? ' is-loss' : '') + (x.even ? ' is-even' : '') },
-    el('b', { text: x.value }), el('span', { text: x.word }),
-    x.other ? el('small', {}, 'vs ', el('b', { text: x.other }), ' without Habitat') : x.same ? el('small', { class: 'is-same', text: x.same }) : null)));
 }
 export function fillRecordedOption(days) {
   const m = days[0].model;
@@ -172,7 +154,6 @@ export function fillRecordedOption(days) {
   // the two agents are matched: said once, under "Try it.", with the models the run files name
   const match = $('demo-match');
   if (match) { const line = m.isMock ? '' : agentsLine(m.run); if (line) match.textContent = line; }
-  fillProved(days);
 }
 
 export function createLiveMode({ dash, getRecorded, goStep, onRunEnd }) {

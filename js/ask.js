@@ -10,8 +10,9 @@ import { STATES, abbrOf, hueClass } from './states.js';
 import { money, itemOf, sourceLine, secsWords } from './narrate.js';
 import { factSourceWords, prepare } from './model.js';
 import { listWords, plural } from './format.js';
-import { askBank, gapBasis, gapOf } from './ask-bank.js';
+import { askBank, gapBasis, gapOf, onRuleAsked } from './ask-bank.js';
 import { multipleText, usdCard, usdFine, secsCard } from './compare.js';
+import { rich } from './qtable.js';
 
 // "a Alabama insurer" -> "an Alabama insurer" once a state name is swapped in
 function fixArticle(t) {
@@ -52,7 +53,7 @@ export function kindSentence(r, haveOnFile = 0) {
         + (typeof r.wouldCostUsd === 'number' ? ' In this run, researching a question cost about $' + r.wouldCostUsd.toFixed(2) + '.' : '');
     case 'need_state': {
       const labels = (r.byState || []).map((g) => g.stateLabel);
-      return labels.length ? 'Which state? The rule depends on the state. Facts on file for these words: ' + listWords(labels) + '.' : 'Nothing on file matches these words. Claims rules differ by state, so name one.';
+      return labels.length ? 'Which state? The rule depends on the state. Facts on file for these words: ' + listWords(labels) + '.' : 'Nothing on file matches these words. Ask a claims question and name the state.';
     }
     case 'two_states':
       return r.note || 'This question names more than one state. The rules differ by state, so the brain gives no answer for it. Ask about one state at a time.';
@@ -134,9 +135,9 @@ export function createAsk({ center, getModel, getRuns, getLive, onNeedKey }) {
   function saySub() {
     const facts = model.run.facts.length;
     const states = new Set(model.run.facts.map((f) => f.contextId).filter(Boolean)).size;
-    sub.textContent = 'This is the brain the agents built in ' + (model.file ? 'the recorded run' : 'your live run') + ': the '
-      + facts + ' ' + plural(facts, 'fact', 'facts') + ' they found on the web, each with its source, in ' + states + ' '
-      + plural(states, 'state', 'states') + '. Ask it a claims question the way the next agent would.';
+    sub.textContent = 'This is the brain the agent on Habitat built in ' + (model.file ? 'the recorded run' : 'your live run') + ': '
+      + facts + ' ' + plural(facts, 'fact', 'facts') + ' in ' + states + ' '
+      + plural(states, 'state', 'states') + ', filed as it researched. Ask it a claims question the way the next agent would.';
   }
   function load(run) {
     const rec = R();
@@ -198,7 +199,7 @@ export function createAsk({ center, getModel, getRuns, getLive, onNeedKey }) {
     if (!text) { input.focus(); return; }
     if (!ready || !rec) return;
     let r;
-    try { r = rec.ask(text); } catch (e) { r = null; }
+    try { r = onRuleAsked(rec.ask(text), text); } catch (e) { r = null; }
     if (!r) r = { kind: 'not_on_file', failed: true, note: 'This question could not be read.', facts: [], setAside: [] };
     draw(r, text);
     react(r);
@@ -262,9 +263,9 @@ export function createAsk({ center, getModel, getRuns, getLive, onNeedKey }) {
   }
   const secsGap = (ms) => (ms < 1000 ? (ms / 1000).toFixed(2) + ' s' : secsCard(ms));
 
-  // What this answer costs from the brain against researching it on the web, as two bars each for cost
-  // and time, with the multiple. Brain: a full run's answer from the brain, small-model check included.
-  // Web: what Without Habitat paid for this question in the recorded run (else its average).
+  // An answer from the brain against researching it on the web, as two bars each for cost and time, with
+  // the multiple in small type. Both sides are recorded averages over the same questions (js/ask-bank.js):
+  // the questions With Habitat answered from the brain, and Without Habitat's research of those questions.
   function gapPanel(g, fromBrain) {
     const bar = (name, share, value, cls) => {
       const fill = el('i');
@@ -272,17 +273,18 @@ export function createAsk({ center, getModel, getRuns, getLive, onNeedKey }) {
       return el('div', { class: 'gap-r ' + cls }, el('span', { class: 'gap-n', text: name }),
         el('span', { class: 'gap-t', 'aria-hidden': 'true' }, fill), el('b', { class: 'gap-v', text: value }));
     };
-    const metric = (name, x, word, b, w, fmt) => el('div', { class: 'gap-m', data: { metric: name.toLowerCase() } },
+    const metric = (name, x, word, b, w, fmt) => el('div', { class: 'gap-m', data: { metric: name.split(' ')[0].toLowerCase() } },
       el('p', { class: 'gap-k' }, el('span', { text: name }), el('b', { class: 'gap-x', text: multipleText(x) + ' ' + word })),
       bar(fromBrain ? 'Brain' : 'Brain, next time', w > 0 ? b / w : 0, fmt(b), 'is-brain'),
       bar(fromBrain ? 'Web' : 'Web, this time', 1, fmt(w), 'is-web'));
     return el('div', { class: 'gap' + (fromBrain ? '' : ' is-next') },
-      el('p', { class: 'gap-h', text: fromBrain ? 'From the brain, against researching it on the web' : 'Researched once on the web, then from the brain' }),
+      el('p', { class: 'gap-h', text: fromBrain ? 'In the recorded run, on average: an answer from the brain, against researching it on the web' : 'In the recorded run, on average: researched once on the web, then from the brain' }),
       el('div', { class: 'gap-ms' },
-        metric('Cost', g.costX, 'cheaper', g.brain.usd, g.web.usd, usdFine),
-        metric('Time', g.timeX, 'faster', g.brain.ms, g.web.ms, secsGap)),
-      el('p', { class: 'gap-s' }, el('b', { text: 'Brain: ' }), 'a full run\'s answer from the brain, with the small-model check that confirms the match (recorded average of ' + g.brainN + '). In your browser the lookup alone cost $0. ',
-        el('b', { text: 'Web: ' }), g.same ? 'Without Habitat researching this same question in the recorded run.' : 'Without Habitat\'s average for one question in the recorded run (' + g.webN + ' questions).'),
+        metric('Cost per answer', g.costX, 'cheaper', g.brain.usd, g.web.usd, usdFine),
+        metric('Time per answer', g.timeX, 'faster', g.brain.ms, g.web.ms, secsGap)),
+      el('p', { class: 'gap-s' }, el('b', { text: 'Brain: ' }), 'With Habitat\'s average over the ' + g.n + ' ' + plural(g.n, 'question', 'questions') + ' it answered wholly from the brain'
+        + (g.free ? ' (' + (g.n - g.free) + ' paid for the small-model check, ' + g.free + ' exact ' + plural(g.free, 'repeat', 'repeats') + ' cost $0). ' : ', each with the small-model check. '),
+        el('b', { text: 'Web: ' }), 'Without Habitat\'s average on the same ' + g.n + '. This lookup in your browser cost $0.'),
       el('p', { class: 'gap-s gap-scale' }, 'Per 1,000 questions: ', el('b', { text: usdFine(g.per1000.brain) }), ' from the brain, ', el('b', { text: usdCard(g.per1000.web) }), ' on the web. Arithmetic on the recorded costs.'));
   }
 
@@ -290,7 +292,8 @@ export function createAsk({ center, getModel, getRuns, getLive, onNeedKey }) {
     if (busy) { busy.abort(); busy = null; }
     clear(out);
     out.hidden = false;
-    const kt = KIND_TAG[r.kind] || KIND_TAG.closest;
+    // a question no fact matches at all (not a claims question) is said as that, not as a missing state
+    const kt = r.kind === 'need_state' && !(r.byState || []).length ? { text: 'Nothing on file', tone: '' } : KIND_TAG[r.kind] || KIND_TAG.closest;
     const head = el('div', { class: 'r-head' }, el('span', { class: 'tag', data: kt.tone ? { tone: kt.tone } : {}, text: kt.text }));
     if (r.stateLabel) head.append(el('span', { class: 'r-state', text: r.stateLabel }));
     const ms = msText(r.ms);
@@ -305,7 +308,8 @@ export function createAsk({ center, getModel, getRuns, getLive, onNeedKey }) {
     const lead = fromBrain && !r.answer ? facts[0] || null : null;
     const mainText = fromBrain ? r.answer || (lead && lead.claim) : null;
     if (mainText) {
-      const main = el('p', { class: 'r-main' + (mainText.length > 320 ? ' is-clamped' : ''), text: mainText });
+      // a recorded answer's markdown (bold, bullet lines) as formatting, every character set as text
+      const main = el('div', { class: 'r-main rt' + (mainText.length > 320 ? ' is-clamped' : '') }, rich(mainText));
       out.append(main);
       if (lead) out.append(el('p', { class: 'r-src', text: (lead.stateLabel ? lead.stateLabel + ' · ' : '') + factSourceWords(lead.source) }));
       if (mainText.length > 320) {
@@ -332,7 +336,7 @@ export function createAsk({ center, getModel, getRuns, getLive, onNeedKey }) {
     if (fromBrain && gap) out.append(gapPanel(gap, true));
     const listed = lead ? facts.slice(1, 3) : facts.slice(0, 3);
     if (listed.length && r.kind !== 'need_state' && r.kind !== 'two_states') {
-      out.append(el('p', { class: 'r-k', text: r.kind === 'closest' ? 'Closest facts on file. They do not answer this question.' : lead ? 'Also found, with sources' : 'The facts behind it, with sources' }));
+      out.append(el('p', { class: 'r-k', text: r.kind === 'closest' ? 'The closest facts on file' : lead ? 'Also found, with sources' : 'The facts behind it, with sources' }));
       out.append(el('ul', { class: 'r-facts' + (r.kind === 'closest' ? ' is-closest' : '') }, listed.map((f) => factLine(f, false))));
     }
     const aside = r.setAside || [];
@@ -419,7 +423,7 @@ export function createAsk({ center, getModel, getRuns, getLive, onNeedKey }) {
     const card = el('div', { class: 'r-new' });
     if (testKind) card.append(el('p', { class: 'r-label' }, el('span', { class: 'testtag', text: 'Test data' }), testKind === 'rehearsal' ? ' Researched on a local test API, not Anthropic' : ' Researched by a scripted stand-in'));
     else card.append(el('p', { class: 'r-label', text: 'Researched live on your key' }));
-    if (answer) card.append(el('p', { class: 'r-main', text: answer }));
+    if (answer) card.append(el('div', { class: 'r-main rt' }, rich(answer)));
     const sl = sourceLine({ sources: (res && res.sources) || [], sourcesBasis: res && res.sourcesBasis });
     if (sl) card.append(el('p', { class: 'r-detail' }, 'Source: ', el('b', { text: sl.domain }), sl.more ? ' and ' + sl.more + ' more' : '', ' · ' + sl.basis));
     const ms = res && typeof res.ms === 'number' ? res.ms : performance.now() - t0;
@@ -439,7 +443,7 @@ export function createAsk({ center, getModel, getRuns, getLive, onNeedKey }) {
         showWhere(r.state, r.stateLabel);
         // the same question in other words, only if the brain now brings it back
         const rec = R();
-        const again = rewordings(text).find((t) => { try { const k = rec.ask(t).kind; return k === 'on_file' || k === 'on_file_exact'; } catch { return false; } });
+        const again = rewordings(text).find((t) => { try { const k = onRuleAsked(rec.ask(t), t).kind; return k === 'on_file' || k === 'on_file_exact'; } catch { return false; } });
         const b = el('button', { type: 'button', class: 'chip chip-again' }, again ? 'Now ask: “' + again + '”' : 'Now ask it again in your own words');
         b.addEventListener('click', () => { if (again) { input.value = again; submit(); } else { input.focus(); input.select(); } });
         box.append(b);
@@ -455,7 +459,7 @@ export function createAsk({ center, getModel, getRuns, getLive, onNeedKey }) {
     out.hidden = false;
     out.append(el('p', { class: 'r-detail', text: q.text }));
     if (it && it.reached) {
-      out.append(el('p', { class: 'r-main', text: it.half.answer || '' }));
+      out.append(el('div', { class: 'r-main rt' }, rich(it.half.answer || '')));
       const s = sourceLine(it.half);
       out.append(el('p', { class: 'r-meta', text: (s ? s.domain + ' · ' + s.basis + ' · ' : '') + 'recorded ' + secsWords(it.ms) + ', ' + money(it.costUsd) }));
     }

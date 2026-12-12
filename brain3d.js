@@ -886,6 +886,8 @@
       // the parts of the place: a title, a short second line, and an optional dashed tag
       '.hb-root .hb-labels .hb-l.part{font:650 14px/18px var(--sans,"Archivo Local",Archivo,system-ui,sans-serif);font-stretch:normal;letter-spacing:-.005em;text-transform:none;color:var(--text-1,#EEF0F3);white-space:normal;width:max-content;max-width:250px;text-shadow:0 0 3px #090B0E,0 0 7px #090B0E,0 0 12px #090B0E}',
       '.hb-root .hb-labels .hb-l.part.r{text-align:right}',
+      // a phone wraps a part's second line at 190 px
+      '@media (max-width:560px){.hb-root .hb-labels .hb-l.part{max-width:190px}}',
       '.hb-root .hb-labels .hb-l.part i{display:inline-block;width:8px;height:8px;border-radius:2px;margin-right:8px;vertical-align:1px;background:var(--c,#C9D2E3)}',
       '.hb-root .hb-labels .hb-l.part i.o{background:transparent;box-shadow:inset 0 0 0 1.5px var(--c,#C9D2E3)}',
       '.hb-root .hb-labels .hb-l.part em{font:500 13px/16px var(--sans,"Archivo Local",system-ui,sans-serif);font-style:normal;letter-spacing:0;margin-left:8px;padding:0 7px 1px;border-radius:999px;border:1px dashed rgba(201,210,227,.38);color:var(--text-2,#C9CFDE);vertical-align:0;white-space:nowrap;text-shadow:none;background:rgba(9,11,14,.6)}',
@@ -1764,6 +1766,10 @@
         a.resolve = resolve;
         if (!ready || destroyed || isPaused() || anims.length >= 8) { finishAnim(a, true); return; }
         a.t0 = nowFn();
+        // the brain stays in step with the question on screen: a moment for a new question drops the moments of
+        // earlier questions still waiting their turn (their marks land at once; their words are never shown
+        // late), ends the words of one still on screen within a moment, and measures the read hold again
+        if (a.e.agent === 'with' && a.e.n != null && !a.ambient) dropStale(a);
         var wait = 0;
         if (a.e.agent === 'with' && (modeName === 'race' || modeName === 'ask')) {
           // the first answer from the brain of its kind in a run holds its words on screen for READ_MS
@@ -1784,6 +1790,16 @@
         updateSharpTargets(false);
       });
     }
+    function dropStale(a) {
+      var now = nowFn(), dropped = false;
+      anims.slice().forEach(function (b) {
+        if (b === a || b.ambient || b.e.agent !== 'with' || b.e.n == null || b.e.n === a.e.n) return;
+        if (b.t0 > now) { finishAnim(b, true); dropped = true; } else { b.dur = Math.min(b.dur, now - b.t0 + 200); dropped = true; }
+      });
+      if (!dropped) return;
+      readUntil = now;
+      anims.forEach(function (b) { if (b.e.agent === 'with' && b.readFrom != null) readUntil = Math.max(readUntil, Math.min(b.t0 + b.readFrom + READ_MS, now + READ_MS)); });
+    }
     function wallKey(r1, r2) { return Math.min(r1, r2) + ':' + Math.max(r1, r2); }
     function applyEnd(a) {
       var e = a.e;
@@ -1793,7 +1809,7 @@
         a.marked = true;
         var k = wallKey(a.mark.r1, a.mark.r2), m = marks.walls[k];
         if (!m) m = marks.walls[k] = { r1: a.mark.r1, r2: a.mark.r2, X: a.mark.X, count: 0, ghost: !!(states[a.mark.r1] && states[a.mark.r1].ghost) };
-        m.count++; m.X = a.mark.X;
+        m.count++; m.X = a.mark.X; m.t = nowFn();
       }
       if (a.siteHit != null && !a.siteMarked) { a.siteMarked = true; var sm = marks.sites[a.siteHit] || (marks.sites[a.siteHit] = { w: 0, o: 0 }); sm[e.agent === 'with' ? 'w' : 'o']++; }
       if (a.refuseHold) e.setAsideIds.forEach(function (id) { refusedUntil[id] = Math.max(refusedUntil[id] || 0, nowFn() + 2500); });
@@ -2110,7 +2126,7 @@
         a.marked = true;
         var k = wallKey(a.mark.r1, a.mark.r2), m = marks.walls[k];
         if (!m) m = marks.walls[k] = { r1: a.mark.r1, r2: a.mark.r2, X: a.mark.X, count: 0, ghost: !!(states[a.mark.r1] && states[a.mark.r1].ghost) };
-        m.count++; m.X = a.mark.X;
+        m.count++; m.X = a.mark.X; m.t = nowFn();
       }
       return a;
     }
@@ -2474,19 +2490,21 @@
       var c = 'hb-l ' + (cls || ''); if (L.cls !== c) { L.el.className = c; L.cls = c; L.w = 0; }
       if (opt.sq && L.sq !== opt.sq) { L.el.style.setProperty('--sq', opt.sq); L.sq = opt.sq; }
       if (opt.color && L.c !== opt.color) { L.el.style.setProperty('--c', opt.color); L.c = opt.color; }
-      if (!L.w) { L.w = L.el.offsetWidth || text.length * 6; L.h = L.el.offsetHeight || 16; }
+      var guess = false;
+      if (!L.w) { var ow = L.el.offsetWidth; if (ow) { L.w = ow; L.h = L.el.offsetHeight || 16; } else { guess = true; } }
+      var LW = guess ? text.length * 7.5 + 16 : L.w, LH = guess ? 18 : L.h;
       if (a < 0.02) return null;
       labelSeen[key] = 1;
-      var lx = align === 'right' ? x - L.w : align === 'center' ? x - L.w / 2 : x, ly = y - L.h / 2;
-      var dir = opt.dir || [0, 1], ok = false, tries = opt.force ? 1 : 9;
+      var lx = align === 'right' ? x - LW : align === 'center' ? x - LW / 2 : x, ly = y - LH / 2;
+      var dir = opt.dir || [0, 1], ok = false, tries = opt.force ? 1 : (opt.tries || 9);
       for (var k = 0; k < tries && !ok; k++) {
         var step = k === 0 ? 0 : Math.ceil(k / 2) * 9 * (k % 2 ? 1 : -1);
         if (opt.oneWay && step < 0) continue;
-        var tx0 = clamp(lx + dir[0] * step, margin, Math.max(margin, W - L.w - margin)), ty0 = clamp(ly + dir[1] * step, 2, Math.max(2, H - L.h - 2));
+        var tx0 = clamp(lx + dir[0] * step, margin, Math.max(margin, W - LW - margin)), ty0 = clamp(ly + dir[1] * step, 2, Math.max(2, H - LH - 2));
         var hit = false;
         if (!opt.force) for (var q = 0; q < placed.length; q++) {
           var r = placed[q];
-          if (tx0 - 4 < r.x + r.w && tx0 + L.w + 4 > r.x && ty0 - 3 < r.y + r.h && ty0 + L.h + 3 > r.y) { hit = true; break; }
+          if (tx0 - 4 < r.x + r.w && tx0 + LW + 4 > r.x && ty0 - 3 < r.y + r.h && ty0 + LH + 3 > r.y) { hit = true; break; }
         }
         if (!hit) { ok = true; lx = tx0; ly = ty0; }
       }
@@ -2494,7 +2512,7 @@
       var tx = 'translate(' + Math.round(lx) + 'px,' + Math.round(ly) + 'px)';
       if (L.tx !== tx) { L.el.style.transform = tx; L.tx = tx; }
       var op = clamp(a, 0, 1).toFixed(2); if (L.op !== op) { L.el.style.opacity = op; L.op = op; }
-      var rect = { x: lx, y: ly, w: L.w, h: L.h };
+      var rect = { x: lx, y: ly, w: LW, h: LH };
       placed.push(rect);
       return rect;
     }
@@ -3108,9 +3126,10 @@
       var st0 = settled(now);
       if (ce > 0.05 && st0 > 0.01) drawPartLabels(ctx, now, sil, F.eco, phone, st0);
       // agents: labels outside, beside or below the glyph
-      var agentLabels = !(modeName === 'hero' && phone) && intro > 0.01;
+      var agentLabels = intro > 0.01;
       if (agentLabels) {
-        var wl = wa.x < W / 2;
+        // with the leaders on (how it works), the label goes right of the glyph, away from your company brain's label and its line
+        var wl = heroAmt > 0.5 ? wa.x > W * 0.72 : wa.x < W / 2;
         var lia = intro * st0;
         var lw = label('a:with', 'Agent on Habitat' + (qOf['with'] ? ' · ' + qOf['with'] : ''), wl ? wa.x - 18 : wa.x + 18, wa.y, lia, 'ag', wl ? 'right' : 'left', { dir: [0, -1] });
         if (lw && trips) label('a:with:n', plural(trips.with, 'web trip'), wl ? wa.x - 18 : wa.x + 18, wa.y + 16, lia * 0.85, 'cnt', wl ? 'right' : 'left', { dir: [0, 1] });
@@ -3119,13 +3138,16 @@
           if (lo && trips) label('a:without:n', plural(trips.without, 'web trip'), wo.x, lo.y + lo.h + 8, lia * 0.85, 'cnt', 'center', { dir: [0, 1], oneWay: true });
         }
       }
-      wallMarks.forEach(function (wm) {
-        label('wm:' + wm.k, wm.m.count + ' set aside', wm.s.x + 10, wm.s.y - 14, 0.9, 'refuse-s', 'left', { dir: [0, -1] });
-      });
+      if (wallMarks.length) {
+        var wmTotal = 0, wmNew = wallMarks[0];
+        Object.keys(marks.walls).forEach(function (k) { wmTotal += marks.walls[k].count || 0; });
+        wallMarks.forEach(function (wm) { if ((wm.m.t || 0) > (wmNew.m.t || 0)) wmNew = wm; });
+        label('wm', wmTotal + ' set aside', wmNew.s.x + 10, wmNew.s.y - 14, 0.9, 'refuse-s', 'left', { dir: [0, -1] });
+      }
       // hero leaders: what the three things are
       var heroLeaders = heroAmt > 0.01 && ce < 0.95;
       if (heroLeaders) drawLeaders(ctx, now, sil, phone);
-      if (!heroLeaders && ce < 0.5 && !phone && !small) {
+      if (!heroLeaders && ce < 0.5 && !small) {
         var cq = coreAnchor(sil.x - sil.rx * 0.4, H - 24);
         if (cq) partLabel(ctx, { key: 'L:core2', title: 'Core brain', tag: '', hollow: true, color: col.core.css, ax: cq.x, ay: cq.y,
           lx: cq.x + 18, ly: Math.min(H - 22, cq.y + 10), align: 'left', a: 0.75 * (1 - ce) * settled(now) * (hlPart == null || hlPart === 'core' ? 1 : 0.35), dir: [0, -1] });
@@ -3139,7 +3161,7 @@
         var sp4 = proj(webWorld(sl.ci), {});
         label('site:' + sl.ci, sl.text, sp4.x + 10, sp4.y - 12, sl.a, 'site', sp4.x > W * 0.7 ? 'right' : 'left', { dir: [0, -1] });
       });
-      if (!heroLeaders && modeName !== 'rest' && W > 420 && ce < 0.5) {
+      if (!heroLeaders && modeName !== 'rest' && ce < 0.5) {
         var wlab = webLabelPoint(sil);
         if (wlab) label('L:web2', trips ? 'Open web · ' + plural(trips.with + trips.without, 'trip') : 'Open web', wlab.x, wlab.y, 0.8 * intro, 'ld', 'right', { dir: [0, 1] });
       }
@@ -3164,7 +3186,8 @@
     function partLabel(ctx, o) {
       if (o.a <= 0.01) return null;
       var cls = 'part' + (o.align === 'right' ? ' r' : '') + (o.hl ? ' hl' : '');
-      var r = label(o.key, o.title, o.lx, o.ly, o.a, cls, o.align, { part: true, sub: o.sub, tag: o.tag, hollow: o.hollow, color: o.color, dir: o.dir || [0, 1] });
+      var r = label(o.key, o.title, o.lx, o.ly, o.a, cls, o.align, { part: true, sub: o.sub, tag: o.tag, hollow: o.hollow, color: o.color, dir: o.dir || [0, 1], tries: W < 560 ? 15 : 9 });
+      if (!r && o.sub) r = label(o.key + ':t', o.title, o.lx, o.ly, o.a, cls, o.align, { part: true, sub: '', tag: o.tag, hollow: o.hollow, color: o.color, dir: o.dir || [0, 1] });
       if (!r) return null;
       var endX = o.align === 'right' ? r.x + r.w + 6 : o.align === 'center' ? r.x + r.w / 2 : r.x - 6, endY = o.align === 'center' ? (o.above ? r.y + r.h + 4 : r.y - 4) : r.y + 9;
       if (o.ax != null) {
@@ -3219,8 +3242,8 @@
       function w(p) { return hlPart == null ? 1 : hlPart === p ? 1 : 0.32; }
       var short = phone || W < 640;
       if (modeName === 'opening') {
-        // the opening labels the two brains only; the agents, the other companies and the open web say what they
-        // are when the pointer is on them
+        // the opening labels the two brains, and (dimmer) the other companies' brains faint beside yours, so they
+        // never read as a rendering glitch; the agents and the open web say what they are when the pointer is on them
         var tp = nearestFrontPoint(sil.x - sil.rx * 0.5, sil.y - sil.ry * 0.55) || { x: sil.x - sil.rx * 0.5, y: sil.top };
         var roomL = sil.left > 190;
         partLabel(ctx, { key: 'P:you', title: 'Your company brain', color: col.company.css, ax: tp.x, ay: tp.y,
@@ -3230,6 +3253,21 @@
           var rightRoom = W - cq.x > 220;
           partLabel(ctx, { key: 'P:core', title: 'Core brain', tag: '', hollow: true, color: col.core.css, ax: cq.x, ay: cq.y,
             lx: rightRoom ? cq.x + 22 : cq.x - 22, ly: Math.min(H - 26, cq.y + 16), align: rightRoom ? 'left' : 'right', a: la, dir: [0, 1] });
+        }
+        var oc = null, op = {};
+        for (var oi = 1; oi < eco.comps.length; oi++) {
+          proj(eco.comps[oi].p, op);
+          if (op.x < 40 || op.x > W - 40 || op.y < 40 || op.y > H - 40) continue;
+          if (op.x > sil.left - 8 && op.x < sil.right + 8 && op.y > sil.top - 8 && op.y < sil.bottom + 8) continue;
+          var od = Math.hypot(op.x - sil.x, op.y - sil.y);
+          if (!oc || od < oc.d) oc = { d: od, x: op.x, y: op.y, r: eco.comps[oi].s * 0.95 * op.s };
+        }
+        // on a narrow stage your brain fills the width and the label would sit on it; there the faint brains keep
+        // their hover and tap card ("Other companies") instead
+        if (oc && !short) {
+          partLabel(ctx, { key: 'P:others', title: 'Other companies', tag: '', sub: 'Each keeps its own brain.', hollow: true, color: col.ghost.css,
+            ax: oc.x, ay: oc.y - 0.45 * oc.r, lx: oc.x, ly: Math.max(14, oc.y - 0.9 * oc.r - 44), align: 'center', above: true,
+            a: la * 0.75 * othersW(), dir: [0, -1] });
         }
         return;
       }
@@ -3332,13 +3370,13 @@
       var top = nearestFrontPoint(sil.x - sil.rx * 0.55, sil.y - sil.ry * 0.7);
       if (top) {
         var e = edgeOf(sil, -0.8, -0.6, 22);
-        partLabel(ctx, { key: 'L:brain', title: 'Your company brain', tag: '', sub: phone ? '' : 'What your agents worked out.', color: col.company.css, ax: top.x, ay: top.y,
+        partLabel(ctx, { key: 'L:brain', title: 'Your company brain', tag: '', sub: 'What your agents worked out.', color: col.company.css, ax: top.x, ay: top.y,
           lx: e.x - 14, ly: e.y - 4, align: 'right', a: la * w('company'), dir: [0, -1] });
       }
       var ca = coreAnchor(sil.x - sil.rx * 0.2, H - 40);
-      if (ca) partLabel(ctx, { key: 'L:core', title: 'Core brain', tag: '', sub: phone ? '' : 'The field\'s shared, vetted knowledge.', hollow: true,
+      if (ca) partLabel(ctx, { key: 'L:core', title: 'Core brain', tag: '', sub: 'The field\'s shared, vetted knowledge.', hollow: true,
         color: col.core.css, ax: ca.x, ay: ca.y, lx: ca.x - 30, ly: Math.min(H - 40, ca.y + 14), align: 'right', a: la * w('core'), dir: [0, 1] });
-      if (!phone) {
+      {
         var wc = webLeaderClump();
         if (wc) partLabel(ctx, { key: 'L:web', title: trips ? 'Open web · ' + plural(trips.with + trips.without, 'trip') : 'Open web', color: col.trip.css,
           ax: wc.x, ay: wc.y, lx: wc.x + 18, ly: wc.y - 22, align: 'left', a: la * w('web'), dir: [0, -1] });
@@ -3577,7 +3615,7 @@
       }
       if (it.kind === 'agent') return it.id === 'without' ? '<div class="t">Agent without Habitat</div><div>Researches every question on the web.</div>' : '<div class="t">Agent on Habitat</div><div>Asks your company brain first. Goes to the web only for what is missing.</div>';
       if (it.kind === 'web') return '<div class="t">Open web</div><div>Made for people. Every trip here costs time and money.</div>';
-      if (it.kind === 'core') return '<div class="t">Core brain</div><div>The field\'s shared, vetted knowledge. For insurance: the claims rules of every state, under every company brain on Habitat.</div>';
+      if (it.kind === 'core') return '<div class="t">Core brain</div><div>The field\'s shared, vetted knowledge, under every company\'s brain. These runs start the company brain empty so you can watch it learn.</div>';
       if (it.kind === 'company') return '<div class="t">Other companies</div><div>Each company keeps its own private brain, on the same core.</div>';
       return null;
     }
