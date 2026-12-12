@@ -1,0 +1,211 @@
+/* Color transitions on scroll and view (fx.js sets them going).
+   The look at rest is app.css's own. Each effect here brings color in for a moment, in the color jobs the
+   page already has (mint: With Habitat and the brain; coral: Without and the web; amber: the wrong state
+   set aside; violet: the core brain; sky: the agents), and then settles back to what app.css draws.
+   - Every rule sits under html.fx, which fx.js sets only when motion is allowed and IntersectionObserver
+     exists, and inside a screen + no-preference media block. Without JavaScript, with reduced motion, or in
+     print none of it applies, so every element shows in its final state.
+   - Motion is transform and opacity only. The color moments animate color, background-color and
+     box-shadow on a few small elements, once.
+   - Each section has a color: the problem coral, how it works mint, why it matters mint to coral, why
+     insurance amber, the demo and where this goes mint. */
+
+@media screen and (prefers-reduced-motion: no-preference) {
+
+/* ---------- each section's color ---------- */
+html.fx .problem   { --fx-line: var(--coral); --fx-tint: radial-gradient(40% 46% at 74% 50%, rgba(255,123,92,0.085), transparent 72%); }
+html.fx .how       { --fx-line: var(--mint);  --fx-tint: radial-gradient(46% 40% at 50% 40%, rgba(69,240,165,0.06), transparent 72%); }
+html.fx .why       { --fx-line: linear-gradient(90deg, var(--mint), var(--coral));
+                     --fx-tint: radial-gradient(36% 46% at 26% 66%, rgba(69,240,165,0.065), transparent 72%), radial-gradient(30% 40% at 82% 66%, rgba(255,123,92,0.055), transparent 72%); }
+html.fx .ins       { --fx-line: var(--amber); --fx-tint: radial-gradient(40% 48% at 74% 50%, rgba(255,196,68,0.06), transparent 72%); }
+html.fx .demo      { --fx-line: var(--mint);  --fx-tint: radial-gradient(900px 560px at 16% 0, rgba(69,240,165,0.055), transparent 72%); }
+html.fx .next      { --fx-line: var(--mint);  --fx-tint: radial-gradient(38% 60% at 16% 60%, rgba(69,240,165,0.06), transparent 72%); }
+
+/* ---------- a soft tint of the section's color behind it while it is the one on screen ---------- */
+/* Behind everything in the section (z-index -1 on a section that makes no stacking context), so it only
+   colors the canvas between the content. It fades in as the section becomes the one in view and back out
+   as it leaves; one section at a time. */
+html.fx main > .sec::before {
+  content: ""; position: absolute; inset: 0; z-index: -1; pointer-events: none;
+  background: var(--fx-tint, none); opacity: 0; transition: opacity 1.4s var(--ease);
+}
+html.fx main > .sec.fx-here::before { opacity: 1; }
+
+/* ---------- section entry: the heading rises in, a hairline in the section's color sweeps under it ---------- */
+html.fx main > .sec .title { position: relative; width: fit-content; transition: opacity .9s var(--ease), transform .9s var(--ease); }
+html.fx main > .sec:not(.fx-in) .title { opacity: 0; transform: translateY(22px); }
+html.fx main > .sec .how-head .sub,
+html.fx main > .sec .demo-head .sub,
+html.fx main > .sec .why-p { transition: opacity .9s var(--ease) .12s, transform .9s var(--ease) .12s; }
+html.fx main > .sec:not(.fx-in) .how-head .sub,
+html.fx main > .sec:not(.fx-in) .demo-head .sub,
+html.fx main > .sec:not(.fx-in) .why-p { opacity: 0; transform: translateY(14px); }
+html.fx main > .sec .title::after {
+  content: ""; position: absolute; left: 0; bottom: -14px; width: 100%; height: 2px; border-radius: 2px;
+  background: var(--fx-line, var(--mint)); transform: scaleX(0); transform-origin: left; pointer-events: none;
+}
+html.fx main > .sec.fx-in .title::after { animation: fx-sweep 1.9s cubic-bezier(.6,0,.2,1) .2s backwards; }
+/* draws across from the left, holds, and leaves to the right: color for a moment, the page as it was after */
+@keyframes fx-sweep {
+  0%   { transform: scaleX(0); transform-origin: left; }
+  42%  { transform: scaleX(1); transform-origin: left; }
+  58%  { transform: scaleX(1); transform-origin: right; }
+  100% { transform: scaleX(0); transform-origin: right; }
+}
+
+/* ---------- color that arrives and settles ---------- */
+/* a figure rises in, in its job's color (--fx-n), and settles to the color app.css gives it */
+@keyframes fx-num {
+  0%   { opacity: 0; transform: translateY(0.2em); color: var(--ink-3); }
+  30%  { opacity: 1; transform: none; color: var(--fx-n, var(--ink-1)); }
+  62%  { color: var(--fx-n, var(--ink-1)); }
+}
+/* a word that is already on screen warms to its job's color and back */
+@keyframes fx-warm {
+  35%, 65% { color: var(--fx-n, var(--ink-1)); }
+}
+
+/* the opening: the three measured figures arrive in their color and settle to white; the amber line follows */
+html.fx #hero-proof .pf-mint { --fx-n: var(--mint); }
+html.fx #hero-proof .pf-sky  { --fx-n: var(--sky); }
+html.fx #hero-proof .pf-coral { --fx-n: var(--coral); }
+html.fx #hero-proof .pf-amber { --fx-n: var(--amber); }
+html.fx #hero-proof.fx-in .proof b { animation: fx-num 2.2s var(--ease) backwards; }
+html.fx #hero-proof.fx-in .proof li:nth-child(2) b { animation-delay: .12s; }
+html.fx #hero-proof.fx-in .proof li:nth-child(3) b { animation-delay: .24s; }
+html.fx #hero-proof.fx-in .proof-ws b { --fx-n: var(--amber); animation: fx-num 1.6s var(--ease) .5s backwards; }
+
+/* the problem: each pain warms, in turn, to the web's coral; a rule from the wrong state to amber */
+html.fx .problem.fx-in .pains b { --fx-n: var(--coral); animation: fx-warm 1.5s ease-in-out .45s backwards; }
+html.fx .problem.fx-in .pains li:nth-child(2) b { animation-delay: .6s; }
+html.fx .problem.fx-in .pains li:nth-child(3) b { animation-delay: .75s; }
+html.fx .problem.fx-in .pains li:nth-child(4) b { --fx-n: var(--amber); animation-delay: .9s; }
+
+/* how it works: each step's number fills with its part's color, in sequence, as the steps come into view */
+html.fx #steps.fx-in .st-n { animation: fx-fill 1.3s var(--ease) backwards; }
+html.fx #steps.fx-in li:nth-child(2) .st-n { animation-delay: .16s; }
+html.fx #steps.fx-in li:nth-child(3) .st-n { animation-delay: .32s; }
+html.fx #steps.fx-in li:nth-child(4) .st-n { animation-delay: .48s; }
+html.fx #steps.fx-in li:nth-child(5) .st-n { animation-delay: .64s; }
+@keyframes fx-fill {
+  35% { background-color: var(--pc); color: var(--night-0); box-shadow: inset 0 0 0 1.5px var(--pc); transform: scale(1.12); }
+}
+
+/* why it matters: after the cells fill, each day's figures arrive in mint (from the brain, its cost) */
+html.fx .fill.is-in .fd-n b,
+html.fx .fill.is-in .fd-c b { --fx-n: var(--mint); animation: fx-num 2s var(--ease) .55s backwards; }
+html.fx .fill.is-in .fd + .fd .fd-n b,
+html.fx .fill.is-in .fd + .fd .fd-c b { animation-delay: .7s; }
+
+/* why insurance: the amber rule beside the wrong-state line draws down (a strip of canvas over it shrinks away) */
+html.fx .ins .ins-wrong { position: relative; }
+html.fx .ins .ins-wrong::before {
+  content: ""; position: absolute; left: -2px; top: 0; bottom: 0; width: 2px; background: var(--night-1);
+  transform: scaleY(0); transform-origin: bottom; pointer-events: none;
+}
+html.fx .ins:not(.fx-in) .ins-wrong::before { transform: scaleY(1); }
+html.fx .ins.fx-in .ins-wrong::before { animation: fx-unmask .9s var(--ease) .35s backwards; }
+@keyframes fx-unmask { from { transform: scaleY(1); } to { transform: scaleY(0); } }
+
+/* where this goes: the built stretch of the road draws across, then its dot lands in mint */
+html.fx .next .road::before { transform-origin: left; transition: transform 1.4s var(--ease) .3s; }
+html.fx .next:not(.fx-in) .road::before { transform: scaleX(0); }
+html.fx .next.fx-in .road .r-now::before { animation: fx-pop .7s var(--ease) .5s backwards; }
+@keyframes fx-pop { 0% { transform: scale(0); } 60% { transform: scale(1.3); } 100% { transform: scale(1); } }
+@media (max-width: 1040px) {
+  html.fx .next .road::before { transform-origin: top; }
+  html.fx .next:not(.fx-in) .road::before { transform: scaleY(0); }
+}
+
+/* ---------- the results ---------- */
+/* each figure flows in through its job's color and settles to its own: With Habitat and the brain mint,
+   Without and the web coral, the plain memory's what-if amber */
+html.fx #res-cards .metric { --fx-n: var(--mint); }
+html.fx #res-cards .metric.is-loss { --fx-n: var(--coral); }
+html.fx #res-cards .metric-v2 b { --fx-n: var(--coral); }
+html.fx #res-hp .hp-brain, html.fx #res-hp .hp-half { --fx-n: var(--mint); }
+html.fx #res-hp .hp-web { --fx-n: var(--coral); }
+html.fx #res-days .ds { --fx-n: var(--mint); }
+html.fx #res-days .ds.is-loss { --fx-n: var(--coral); }
+html.fx #res-under .pmt-w { --fx-n: var(--mint); }
+html.fx #res-under .pmt-p { --fx-n: var(--amber); }
+/* the headline figures flow in from neutral to their own color (mint, coral or white) */
+html.fx #res-cards.fx-in .metric-v { animation: fx-num 1.6s var(--ease) backwards; }
+html.fx #res-cards.fx-in .metric:nth-child(2) .metric-v { animation-delay: .12s; }
+html.fx #res-cards.fx-in .metric:nth-child(3) .metric-v { animation-delay: .24s; }
+html.fx #res-cards.fx-in .metric-v2 b { animation: fx-num 1.4s var(--ease) .35s backwards; }
+/* each card's With and Without bars grow from zero in their colors */
+html.fx #res-cards.fx-in .mb-track i { transform-origin: left; animation: fx-grow-x 1s var(--ease) .25s backwards; }
+html.fx #res-cards.fx-in .mb-without .mb-track i { animation-delay: .4s; }
+@keyframes fx-grow-x { from { transform: scaleX(0); } }
+html.fx #res-hp.fx-in .hp-n { animation: fx-num 1.4s var(--ease) backwards; }
+html.fx #res-hp.fx-in li:nth-child(2) .hp-n { animation-delay: .1s; }
+html.fx #res-hp.fx-in li:nth-child(3) .hp-n { animation-delay: .2s; }
+html.fx #res-hp.fx-in li:nth-child(n+4) .hp-n { animation-delay: .3s; }
+/* day one against day two: the bars grow from zero, left to right (--fx-i from fx.js), then the day's figures */
+html.fx #res-days.fx-in .mini li { transform-origin: bottom; animation: fx-grow .55s var(--ease) backwards; animation-delay: calc(var(--fx-i, 0) * 14ms); }
+html.fx #res-days.fx-in .ds b { animation: fx-num 1.4s var(--ease) .5s backwards; }
+@keyframes fx-grow { from { transform: scaleY(0); } }
+/* measured against what-if: With Habitat's mint rule draws down, then the plain memory's dashed amber one */
+html.fx .pmt-row:not(.is-even) .pmt-s { position: relative; }
+html.fx .pmt-row:not(.is-even) .pmt-s::before {
+  content: ""; position: absolute; left: -2px; top: 0; bottom: 0; width: 2px; background: var(--night-1);
+  transform: scaleY(0); transform-origin: bottom; pointer-events: none;
+}
+html.fx #res-under:not(.fx-in) .pmt-row:not(.is-even) .pmt-s::before { transform: scaleY(1); }
+html.fx #res-under.fx-in .pmt-row:not(.is-even) .pmt-s::before { animation: fx-unmask .8s var(--ease) .25s backwards; }
+html.fx #res-under.fx-in .pmt-row:not(.is-even) .pmt-p::before { animation-delay: .6s; }
+html.fx #res-under.fx-in .pmt-v b { animation: fx-num 1.5s var(--ease) .3s backwards; }
+html.fx #res-under.fx-in .pmt-p .pmt-v b { animation-delay: .7s; }
+
+/* ---------- hover and focus: a 1 px edge warms to the data color ---------- */
+html.fx .steps button { transition: background .2s, box-shadow .3s var(--ease), transform .3s var(--ease); }
+html.fx .steps button:focus-visible { box-shadow: inset 0 0 0 1px var(--pc); transform: translateY(-2px); }
+/* the two ways to run: a mint edge draws along the card's top */
+html.fx .opt::after {
+  content: ""; position: absolute; left: 16px; right: 16px; top: 0; height: 1px; background: var(--mint-line);
+  transform: scaleX(0); transform-origin: left; transition: transform .5s var(--ease); pointer-events: none;
+}
+html.fx .opt:focus-within::after { transform: scaleX(1); }
+/* each pain: its rule warms to coral, drawn from the left */
+html.fx .pains li { position: relative; }
+html.fx .pains li::after {
+  content: ""; position: absolute; left: 0; right: 0; bottom: -1px; height: 1px; background: var(--coral-line);
+  transform: scaleX(0); transform-origin: left; transition: transform .55s var(--ease); pointer-events: none;
+}
+/* the opening's ask-the-brain chips and the results' blocks: their 1 px edge warms to mint (the brain) */
+html.fx .ha-chip { transition: background .2s, box-shadow .3s var(--ease); }
+html.fx .ha-chip:focus-visible { box-shadow: inset 0 0 0 1px var(--mint-line); }
+html.fx .res .blk { transition: box-shadow .35s var(--ease); }
+html.fx .res .blk:focus-within { box-shadow: inset 0 0 0 1px var(--mint-line); }
+@media (hover: hover) {
+  html.fx .ha-chip:hover { box-shadow: inset 0 0 0 1px var(--mint-line); }
+  html.fx .res .blk:hover { box-shadow: inset 0 0 0 1px var(--mint-line); }
+  html.fx .steps button:hover { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--pc) 55%, transparent); transform: translateY(-2px); }
+  html.fx .opt:hover::after { transform: scaleX(1); }
+  html.fx .pains li:hover::after { transform: scaleX(1); }
+}
+
+/* ---------- the bar: the current section's mark slides between the links in that section's color ---------- */
+html.fx .nav { position: relative; }
+html.fx .nav a[aria-current]::after { opacity: 0; }
+html.fx .fx-navline {
+  position: absolute; left: 0; bottom: 8px; width: 100px; height: 1px; pointer-events: none;
+  background: var(--ink-1); transform-origin: left; opacity: 0;
+  transition: transform .45s var(--ease), opacity .3s, background-color .45s;
+}
+html.fx .fx-navline.is-on { opacity: 1; }
+html.fx .fx-navline.is-jump { transition: opacity .3s, background-color .45s; }
+html.fx .fx-navline[data-sec="problem"] { background-color: var(--coral); }
+html.fx .fx-navline[data-sec="how"] { background-color: var(--mint); }
+html.fx .fx-navline[data-sec="why"] { background-color: var(--mint); }
+html.fx .fx-navline[data-sec="insurance"] { background-color: var(--amber); }
+
+/* ---------- held: the opening screen ---------- */
+/* a section or block already on screen before the visitor scrolls keeps the state the page painted and
+   never plays its entrance (fx.js marks it .fx-static), so the first screen never blinks out and replays.
+   Hover and focus transitions are untouched. */
+html.fx .fx-static, html.fx .fx-static *, html.fx .fx-static::before, html.fx .fx-static::after,
+html.fx .fx-static *::before, html.fx .fx-static *::after { animation: none !important; }
+
+}

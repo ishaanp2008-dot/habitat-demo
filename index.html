@@ -18,6 +18,8 @@
 <link rel="stylesheet" href="app.css">
 <!-- the opening's own styles: ask the brain from the opening, and its answer card (js/hero-ask.js) -->
 <link rel="stylesheet" href="hero.css">
+<!-- color transitions on scroll and view: fx.js turns them on; without it, or with reduced motion, none of fx.css applies -->
+<link rel="stylesheet" href="fx.css">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js" defer></script>
 <script src="brain3d.js" defer></script>
 <script src="lib/recall.js" defer></script>
@@ -26,6 +28,7 @@
 <!-- The live engine: window.HabitatLive (it loads lib/engine.js itself when needed). Both agents run in the browser against api.anthropic.com on the visitor's key. -->
 <script src="lib/live.js" defer></script>
 <script type="module" src="app.js"></script>
+<script src="fx.js" defer></script>
 </head>
 <body>
 
