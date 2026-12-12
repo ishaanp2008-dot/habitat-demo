@@ -323,6 +323,55 @@ body.in-demo .bar .bar-try { display: none; }
 @keyframes stepbar { from { transform: scaleX(0); } to { transform: scaleX(1); } }
 .p-agents { --pc: var(--sky); } .p-company { --pc: var(--mint); } .p-core { --pc: var(--violet); } .p-web { --pc: var(--coral); } .p-meter, .p-aside { --pc: var(--amber); }
 
+/* ---------- 3b. compared with what agents use today ---------- */
+/* Four rows with a hairline between them: the approach, one line on what it does, one figure from the recorded
+   run (js/different.js). The figures in their jobs: the web coral, the plain-memory what-if amber, Habitat mint;
+   the cache's own saving white. The Habitat row is marked in mint. On a phone each row stacks, nothing left out. */
+.diff { background: none; }
+.diff-cap { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 9px; margin-top: 30px; font: 500 var(--fs-2)/1.4 var(--text); color: var(--ink-3); }
+.diff-cap span + span::before { content: "·"; margin-right: 9px; color: var(--ink-3); }
+.diff-cap .rec { display: inline-flex; align-items: center; gap: 8px; color: var(--ink-2); font-weight: 600; }
+.diff-cap .rec::before { content: ""; width: 6px; height: 6px; border-radius: 999px; background: var(--mint); }
+.diff-rows { margin-top: clamp(28px, 4vh, 44px); }
+.df { position: relative; display: grid; grid-template-columns: minmax(0, 0.95fr) minmax(0, 1.35fr) minmax(0, 1.15fr); align-items: center; gap: 10px clamp(24px, 3vw, 56px);
+  padding: 22px 18px; border-top: 1px solid var(--line-2); }
+.df:last-child { border-bottom: 1px solid var(--line-2); }
+.df-t { font: 600 var(--fs-4)/1.25 var(--display); letter-spacing: -0.015em; color: var(--ink-1); }
+.df-tag { margin-top: 4px; font: 500 var(--fs-2)/1.35 var(--text); color: var(--ink-3); }
+.df-d { font: 400 var(--fs-3)/1.5 var(--text); color: var(--ink-2); max-width: 30em; text-wrap: pretty; }
+.df-fig { display: grid; gap: 6px; min-width: 0; }
+.df-v { display: flex; align-items: baseline; flex-wrap: wrap; gap: 0 8px; font: 500 var(--fs-3)/1.2 var(--text); color: var(--ink-2); }
+.df-v b { font: 600 var(--fs-6)/1 var(--display); letter-spacing: -0.03em; font-variant-numeric: tabular-nums; color: var(--ink-1); }
+.df-sep { margin: 0 4px; color: var(--ink-3); }
+.df-s { font: 500 var(--fs-2)/1.35 var(--text); color: var(--ink-3); }
+.df-s b { font-weight: 600; color: var(--ink-2); }
+.df-s .df-m { color: var(--mint); }
+.df-if { align-self: center; padding: 3px 8px; border-radius: 6px; box-shadow: inset 0 0 0 1px var(--amber); color: var(--amber); font: 600 var(--fs-1)/1.2 var(--text); letter-spacing: 0.01em; }
+.df-web .df-v b { color: var(--coral); }
+.df-mem .df-v b { color: var(--amber); }
+.df-hab .df-v b, .df-hab .df-s b { color: var(--mint); }
+/* Habitat's row: a mint rule on its left, mint hairlines, its name in mint */
+.df-hab { border-top-color: var(--mint-line); background: linear-gradient(90deg, var(--mint-wash), transparent 72%); }
+.df-hab:last-child { border-bottom-color: var(--mint-line); }
+.df-hab::before { content: ""; position: absolute; left: 0; top: -1px; bottom: -1px; width: 2px; background: var(--mint); }
+.df-hab .df-t { color: var(--mint); }
+/* test data: the figures stay hidden and the words take the room */
+.diff:not(.has-figs) .df { grid-template-columns: minmax(0, 0.95fr) minmax(0, 2.5fr); }
+@media (max-width: 1040px) {
+  .df { grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr); align-items: start; }
+  .df-name { grid-column: 1 / -1; }
+  .df-d { grid-column: 1; }
+  .df-fig { grid-column: 2; }
+}
+@media (max-width: 760px) {
+  .diff-cap { display: grid; gap: 4px; margin-top: 28px; }
+  .diff-cap span + span::before { display: none; }
+  .df, .diff:not(.has-figs) .df { grid-template-columns: minmax(0, 1fr); gap: 8px; padding: 18px 14px; }
+  .df-name, .df-d, .df-fig { grid-column: 1; }
+  .df-fig { margin-top: 6px; }
+  .df-v b { font-size: var(--fs-6); }
+}
+
 /* ---------- 4. why it matters: a mint field ---------- */
 .why { background: none; }
 .why .title { max-width: 14ch; }

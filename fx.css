@@ -7,7 +7,8 @@
      print none of it applies, so every element shows in its final state.
    - Motion is transform and opacity only. The color moments animate color, background-color and
      box-shadow on a few small elements, once.
-   - Each section has a color: the problem coral, how it works mint, why it matters mint to coral, why
+   - Each section has a color: the problem coral, how it works mint, compared with what agents use today coral
+     to mint (the web, then Habitat), why it matters mint to coral, why
      insurance amber, the demo and where this goes mint. */
 
 @media screen and (prefers-reduced-motion: no-preference) {
@@ -15,6 +16,8 @@
 /* ---------- each section's color ---------- */
 html.fx .problem   { --fx-line: var(--coral); --fx-tint: radial-gradient(40% 46% at 74% 50%, rgba(255,123,92,0.17), transparent 74%); }
 html.fx .how       { --fx-line: var(--mint);  --fx-tint: radial-gradient(52% 46% at 50% 40%, rgba(69,240,165,0.13), transparent 74%); }
+html.fx .diff      { --fx-line: linear-gradient(90deg, var(--coral), var(--mint));
+                     --fx-tint: radial-gradient(34% 34% at 80% 30%, rgba(255,123,92,0.11), transparent 74%), radial-gradient(40% 36% at 76% 82%, rgba(69,240,165,0.14), transparent 74%); }
 html.fx .why       { --fx-line: linear-gradient(90deg, var(--mint), var(--coral));
                      --fx-tint: radial-gradient(36% 46% at 26% 66%, rgba(69,240,165,0.14), transparent 74%), radial-gradient(34% 44% at 82% 66%, rgba(255,123,92,0.12), transparent 74%); }
 html.fx .ins       { --fx-line: var(--amber); --fx-tint: radial-gradient(40% 48% at 74% 50%, rgba(255,196,68,0.13), transparent 74%); }
@@ -92,6 +95,17 @@ html.fx #steps.fx-in li:nth-child(5) .st-n { animation-delay: .64s; }
   35% { background-color: var(--pc); color: var(--night-0); box-shadow: inset 0 0 0 1.5px var(--pc); transform: scale(1.12); }
 }
 
+/* compared with what agents use today: each row's figure arrives in its job's color, in turn (the web coral, the
+   cache white, the what-if amber, Habitat mint) and settles to the color app.css gives it */
+html.fx .diff .df-web { --fx-n: var(--coral); }
+html.fx .diff .df-cache { --fx-n: var(--ink-1); }
+html.fx .diff .df-mem { --fx-n: var(--amber); }
+html.fx .diff .df-hab { --fx-n: var(--mint); }
+html.fx .diff.fx-in .df-v b { animation: fx-num 1.8s var(--ease) .35s backwards; }
+html.fx .diff.fx-in .df:nth-child(2) .df-v b { animation-delay: .47s; }
+html.fx .diff.fx-in .df:nth-child(3) .df-v b { animation-delay: .59s; }
+html.fx .diff.fx-in .df:nth-child(4) .df-v b { animation-delay: .71s; }
+
 /* why it matters: after the cells fill, each day's figures arrive in mint (from the brain, its cost) */
 html.fx .fill.is-in .fd-n b,
 html.fx .fill.is-in .fd-c b { --fx-n: var(--mint); animation: fx-num 2s var(--ease) .55s backwards; }
@@ -161,18 +175,18 @@ html.fx #res-under.fx-in .pmt-p .pmt-v b { animation-delay: .7s; }
 
 
 /* ---------- content rises in, in turn, as its section arrives ---------- */
-html.fx .problem .pains li, html.fx #steps li, html.fx .why .fill-days .fd, html.fx .ins .ins-copy > *,
+html.fx .problem .pains li, html.fx #steps li, html.fx .diff .df, html.fx .why .fill-days .fd, html.fx .ins .ins-copy > *,
 html.fx #res-cards .metric, html.fx .choose .opt {
   transition: opacity .8s var(--ease), transform .9s var(--ease);
 }
-html.fx .problem:not(.fx-in) .pains li, html.fx #steps:not(.fx-in) li, html.fx .why:not(.fx-in) .fill-days .fd,
+html.fx .problem:not(.fx-in) .pains li, html.fx #steps:not(.fx-in) li, html.fx .diff:not(.fx-in) .df, html.fx .why:not(.fx-in) .fill-days .fd,
 html.fx .ins:not(.fx-in) .ins-copy > *, html.fx #res-cards:not(.fx-in) .metric, html.fx .demo:not(.fx-in) .choose .opt {
   opacity: 0; transform: translateY(36px);
 }
-html.fx .problem .pains li:nth-child(2), html.fx #steps li:nth-child(2), html.fx .why .fill-days .fd + .fd,
+html.fx .problem .pains li:nth-child(2), html.fx #steps li:nth-child(2), html.fx .diff .df:nth-child(2), html.fx .why .fill-days .fd + .fd,
 html.fx #res-cards .metric:nth-child(2), html.fx .choose .opt:nth-child(2), html.fx .ins .ins-copy > :nth-child(2) { transition-delay: .1s; }
-html.fx .problem .pains li:nth-child(3), html.fx #steps li:nth-child(3), html.fx #res-cards .metric:nth-child(3), html.fx .ins .ins-copy > :nth-child(3) { transition-delay: .2s; }
-html.fx .problem .pains li:nth-child(4), html.fx #steps li:nth-child(4), html.fx .ins .ins-copy > :nth-child(4) { transition-delay: .3s; }
+html.fx .problem .pains li:nth-child(3), html.fx #steps li:nth-child(3), html.fx .diff .df:nth-child(3), html.fx #res-cards .metric:nth-child(3), html.fx .ins .ins-copy > :nth-child(3) { transition-delay: .2s; }
+html.fx .problem .pains li:nth-child(4), html.fx #steps li:nth-child(4), html.fx .diff .df:nth-child(4), html.fx .ins .ins-copy > :nth-child(4) { transition-delay: .3s; }
 html.fx #steps li:nth-child(5) { transition-delay: .4s; }
 
 /* ---------- hover and focus: a 1 px edge warms to the data color ---------- */

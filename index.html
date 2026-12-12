@@ -134,6 +134,37 @@
   </ol>
 </section>
 
+<!-- Compared with what agents use today: each approach in one line, with one figure from the recorded run,
+     worked out from the run files by the page's own functions (js/different.js). The figures are hidden for test data. -->
+<section class="sec diff" id="different" aria-labelledby="different-h">
+  <div class="wrap">
+    <h2 class="title" id="different-h">Compared with what agents use today.</h2>
+    <p class="diff-cap" id="diff-cap" hidden></p>
+    <ul class="diff-rows" id="diff-rows">
+      <li class="df df-web">
+        <div class="df-name"><p class="df-t">Web search on every question</p><p class="df-tag">How most agents work today</p></div>
+        <p class="df-d">Searches and reads pages for each question, and pays again when the same question comes back.</p>
+        <div class="df-fig" id="df-web" hidden></div>
+      </li>
+      <li class="df df-cache">
+        <div class="df-name"><p class="df-t">A cache of exact wording</p></div>
+        <p class="df-d">Reuses a stored answer when a question repeats word for word. A question in new words goes back to the web.</p>
+        <div class="df-fig" id="df-cache" hidden></div>
+      </li>
+      <li class="df df-mem">
+        <div class="df-name"><p class="df-t">Agent memory or a vector store</p></div>
+        <p class="df-d">Reuses the stored fact closest in words to the question, whatever state it is about.</p>
+        <div class="df-fig" id="df-memory" hidden></div>
+      </li>
+      <li class="df df-hab">
+        <div class="df-name"><p class="df-t">Habitat</p></div>
+        <p class="df-d">Sourced facts, checked for the state they apply to and shared by every agent. Only what is missing goes to the web.</p>
+        <div class="df-fig" id="df-habitat" hidden></div>
+      </li>
+    </ul>
+  </div>
+</section>
+
 <!-- Why it matters -->
 <section class="sec why" id="why" aria-labelledby="why-h">
   <div class="wrap why-grid">

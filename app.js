@@ -1,6 +1,7 @@
 // Habitat demo page (v4). Reads data/index.json and the runs it lists
 // (demo/CONTRACT.md) and builds the page around them: the opening, the short
-// sections (the problem, how it works, why it matters, why insurance), and the
+// sections (the problem, how it works, compared with what agents use today,
+// why it matters, why insurance), and the
 // demo in four steps: choose how to run (live on your key, or a recorded run),
 // watch the agents, see the results, ask the brain yourself. The centerpiece
 // is window.HabitatBrain (brain3d.js); one instance moves between the opening,
@@ -23,6 +24,7 @@ import { createAsk } from './js/ask.js';
 import { createResults } from './js/results.js';
 import { createLiveMode, fillRecordedOption } from './js/livemode.js';
 import { initStory } from './js/story.js';
+import { fillDifferent } from './js/different.js';
 import { visibleFactIds, isCarried } from './js/narrate.js';
 
 const params = new URLSearchParams(location.search);
@@ -221,6 +223,8 @@ loadRuns().then((days) => {
   center.setRun(last, visibleFactIds(last, last.lanes.with.reachedCount));
   fillRecorded();
   fillProof(days);
+  // compared with what agents use today: one figure per approach, from the run files (js/different.js)
+  fillDifferent({ section: $('different'), cap: $('diff-cap') }, days.map((d) => d.model));
   // why it matters: the recorded run question by question, and what each day cost (js/story.js)
   story.why(days);
   // why insurance first: the same brain's states as a map, in the brain's own colors
